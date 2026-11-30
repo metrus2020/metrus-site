@@ -366,6 +366,12 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
   headline(); legend(); chips(); sheetDrag();
   IDX = buildIndex();
   CUR = features();
+  const gl = (() => { try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; } })();
+  if (!gl || typeof maplibregl === 'undefined') {
+    $('#panel').innerHTML = `<p class="hint">${gl ? 'Nie udało się wczytać biblioteki mapy. Odśwież stronę.' : 'Twoja przeglądarka nie wyświetla map 3D (WebGL jest wyłączony). Otwórz stronę w Chrome, Firefoksie, Safari lub Edge.'}</p>
+      <p class="hint">Możesz też przeglądać ceny bez mapy: <a href="/m/">lista miejscowości i ulic</a>.</p>`;
+    return;
+  }
   map = new maplibregl.Map({container: 'map', style: 'https://tiles.openfreemap.org/styles/positron', center: [16.93, 52.41], zoom: mobile() ? 9.6 : 10.3, attributionControl: {compact: true}});
   map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-left');
   map.addControl(new maplibregl.GeolocateControl({positionOptions: {enableHighAccuracy: true}, fitBoundsOptions: {maxZoom: 15}}), 'top-left');
