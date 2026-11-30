@@ -13,6 +13,8 @@ a{color:var(--teal)}
 .logo .wm{display:inline-flex;flex-direction:column;gap:2px;font-weight:900;font-size:24px;line-height:.95;letter-spacing:-.9px}
 .logo .wm b{color:var(--coral);font-weight:800}.logo .rl{width:100%;height:6px;fill:var(--coral)}
 .top nav{margin-left:auto;display:flex;gap:16px;font-size:15px;flex-wrap:wrap}
+.menu{display:none;margin-left:auto;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);font-size:22px;line-height:1;cursor:pointer}
+@media(max-width:760px){.top{flex-wrap:wrap}.menu{display:inline-flex;align-items:center;justify-content:center}.top nav{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;gap:0;margin:0;background:var(--paper);border-bottom:1px solid var(--line);box-shadow:0 8px 20px rgba(0,0,0,.08);z-index:30}.top.open nav{display:flex}.top nav a{padding:13px max(4vw,14px);border-top:1px solid var(--line);font-size:16px}}
 .top nav a{color:var(--ink);text-decoration:none}
 .wrap{max-width:1180px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,14px)}
 h1{font-size:clamp(28px,4vw,44px);line-height:1.08;font-weight:800;margin:6px 0 12px;text-wrap:balance}
@@ -30,4 +32,4 @@ tr.dim{opacity:.5}
 ul.cols{columns:3 220px;padding-left:1.1em}
 ul.cols li{margin:3px 0}
 footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line);padding:24px max(4vw,14px);margin-top:40px}
-@media(max-width:600px){table{font-size:13px}.top nav{gap:10px;font-size:14px}}
+@media(max-width:600px){table{font-size:13px}}

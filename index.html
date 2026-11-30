@@ -12,54 +12,126 @@
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <link rel="stylesheet" href="/style.css">
 <style>
-body{display:flex;flex-direction:column;min-height:100vh}
-.hero{padding:18px max(4vw,14px) 6px;max-width:1400px;margin:0 auto;width:100%}
-.hero h1{font-size:clamp(24px,3.2vw,38px);margin:0 0 6px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px;margin:12px 0 4px}
-.kpi{border-top:3px solid var(--ink);padding-top:6px}
-.kpi b{display:block;font-size:clamp(22px,2.4vw,28px);font-weight:800;line-height:1.1;white-space:nowrap}
-.kpi span{font-size:13px;color:var(--mute)}
-.up{color:var(--claret)}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(4vw,14px);max-width:1400px;margin:0 auto;width:100%}
-.seg{display:inline-flex;border:1px solid var(--ink);border-radius:999px;overflow:hidden}
-.seg button{border:0;background:transparent;color:var(--ink);font:600 14px "Archivo",sans-serif;padding:0 14px;min-height:42px;cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-select,input{font:16px "Archivo",sans-serif;min-height:42px;border:1px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);padding:0 10px}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 400px;flex:1;min-height:560px;border-top:1px solid var(--line)}
-#map{min-height:560px}
-#panel{border-left:1px solid var(--line);background:var(--paper);padding:16px 18px;overflow:auto;max-height:calc(100vh - 60px)}
-.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--mute);padding:6px max(4vw,14px)}
-.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+html,body{height:100%}
+body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.top{position:relative;flex-wrap:nowrap}
+.srch{position:relative;flex:1 1 360px;max-width:560px;margin:0 auto}
+.srch input{width:100%;box-sizing:border-box;min-height:46px;border:1.5px solid var(--brand);border-radius:999px;padding:0 18px 0 44px;font:16px Archivo,sans-serif;background:var(--paper);color:var(--ink)}
+.srch input:focus{outline:3px solid color-mix(in srgb,var(--coral) 45%,transparent);outline-offset:1px}
+.srch svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);width:18px;height:18px;fill:none;stroke:var(--mute);stroke-width:2.2}
+.ac{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.14);list-style:none;margin:0;padding:6px;z-index:40;max-height:60vh;overflow:auto}
+.ac li{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:10px;cursor:pointer;min-height:28px}
+.ac li[aria-selected=true],.ac li:hover{background:color-mix(in srgb,var(--coral) 12%,var(--paper))}
+.ac .ty{font-size:11.5px;color:var(--mute);border:1px solid var(--line);border-radius:5px;padding:1px 6px;flex:none;width:58px;text-align:center}
+.ac .sub{color:var(--mute);font-size:13.5px;margin-left:auto;white-space:nowrap}
+.ac .empty{color:var(--mute);cursor:default}
+.bar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:8px max(2vw,14px);border-bottom:1px solid var(--line);background:var(--bg)}
+.seg{display:inline-flex;border:1px solid var(--ink);border-radius:999px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;color:var(--ink);font:600 14.5px Archivo,sans-serif;padding:0 15px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--brand);color:var(--paper)}
+select{font:15px Archivo,sans-serif;min-height:44px;border:1px solid var(--ink);border-radius:10px;background:var(--paper);color:var(--ink);padding:0 10px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chipx{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 6px 0 12px;border-radius:999px;background:color-mix(in srgb,var(--coral) 16%,var(--paper));border:1px solid color-mix(in srgb,var(--coral) 55%,transparent);font:14px Archivo,sans-serif;color:var(--ink)}
+.chipx button{border:0;background:transparent;font-size:18px;line-height:1;width:28px;height:28px;border-radius:50%;cursor:pointer;color:var(--ink)}
+.sum{margin:0 0 0 auto;font-size:15px;font-weight:600;color:var(--mute);text-align:right;line-height:1.3}
+.sum b{color:var(--ink);font-weight:800}.sum .up{color:var(--coral)}
+.fbtn{display:none}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 430px;position:relative}
+#map{position:relative;min-height:0}
+.legend{position:absolute;left:10px;bottom:28px;z-index:2;background:color-mix(in srgb,var(--paper) 94%,transparent);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12.5px;color:var(--ink);max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+.legend .t{font-weight:700;margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
+.legend .t button{display:none;border:0;background:none;font:inherit;color:var(--teal);cursor:pointer}
+.legend span{display:flex;align-items:center;gap:6px;line-height:1.55}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none}
+.legend .foot{color:var(--mute);font-size:11.5px;margin-top:3px;display:block}
+#sheet{background:var(--paper);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.grab{display:none}
+#panel{padding:14px 18px 24px;overflow:auto;flex:1;min-height:0}
+.back{border:0;background:none;color:var(--teal);font:600 14.5px Archivo,sans-serif;padding:8px 0;cursor:pointer;min-height:36px}
 .ptitle{font-size:22px;font-weight:800;line-height:1.15;margin:2px 0 4px}
-.big{font-size:30px;font-weight:800;white-space:nowrap}
+.big{font-size:30px;font-weight:800;white-space:nowrap;line-height:1.1}
 .pmeta{font-size:14px;color:var(--mute)}
+h3{font-size:16px;margin:20px 0 8px}
 .chip{display:inline-block;font-size:11.5px;border:1px solid currentColor;border-radius:4px;padding:0 5px;white-space:nowrap}
 .chip.P{color:var(--claret)}.chip.W{color:var(--teal)}.chip.F{color:#b8860b}
 .note{display:block;font-size:12px;color:var(--mute)}
-.cmp div{display:grid;grid-template-columns:7em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px;margin:4px 0}
-.cmp .tr{height:9px;background:var(--line);border-radius:5px;position:relative}.cmp .tr i{position:absolute;inset:0 auto 0 0;border-radius:5px;background:var(--ink)}
+.conf{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin-top:4px}
+.conf i{display:inline-flex;gap:2px}.conf i b{width:6px;height:12px;border-radius:2px;background:var(--line)}.conf i b.on{background:var(--brand)}
+.cmp div{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.6em;gap:8px;align-items:center;font-size:14px;margin:5px 0}
+.cmp .tr{height:9px;background:var(--line);border-radius:5px;position:relative}.cmp .tr i{position:absolute;inset:0 auto 0 0;border-radius:5px;background:var(--brand)}
+.cmp div.me .tr i{background:var(--coral)}.cmp div.me span:first-child{font-weight:700}
 .cmp em{font-style:normal;text-align:right}
+.rad{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:2px 0 8px}
+.rad button{border:0;background:none;font:600 13.5px Archivo,sans-serif;padding:0 14px;min-height:38px;cursor:pointer;color:var(--ink)}
+.rad button[aria-pressed=true]{background:var(--brand);color:var(--paper)}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.links a{display:inline-flex;align-items:center;min-height:38px;padding:0 13px;border:1px solid var(--line);border-radius:999px;text-decoration:none;color:var(--ink);font-size:14px}
+.chart{width:100%;height:auto;display:block;margin:4px 0}
+.chart text{font:11px Archivo,sans-serif;fill:var(--mute)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mute)}.lg i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:5px}
+ul.bl{list-style:none;padding:0;margin:6px 0 0}
+ul.bl li{display:grid;grid-template-columns:12px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}
+ul.bl li:hover,ul.bl li:focus{background:color-mix(in srgb,var(--coral) 10%,var(--paper));outline:none}
+ul.bl li i{width:12px;height:12px;border-radius:50%}
+ul.bl .a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.bl .a small{display:block;color:var(--mute);font-size:12.5px}
+ul.bl .v{text-align:right;font-weight:700;white-space:nowrap}ul.bl .v small{display:block;font-weight:400;color:var(--mute);font-size:12.5px}
 #panel table{font-size:13.5px}
-@media(max-width:900px){.app{grid-template-columns:1fr}#map{min-height:62vh}#panel{border-left:0;border-top:1px solid var(--line);max-height:none}}
+.src{font-size:12px;color:var(--mute);margin-top:22px;line-height:1.45}
+dialog{border:0;border-radius:18px 18px 0 0;padding:18px 18px 22px;width:100%;max-width:none;margin:auto 0 0;background:var(--paper);color:var(--ink);box-sizing:border-box}
+dialog::backdrop{background:rgba(10,14,25,.45)}
+dialog label{display:block;font-weight:600;margin:12px 0 6px}
+dialog select{width:100%}
+dialog .go{width:100%;min-height:50px;margin-top:18px;border:0;border-radius:12px;background:var(--coral);color:#16213e;font:800 16px Archivo,sans-serif;cursor:pointer}
+dialog h2{margin:0;font-size:20px}
+.maplibregl-popup-content{font:13.5px Archivo,sans-serif;padding:8px 10px}
+@media(max-width:899px){
+ .top{flex-wrap:wrap;padding-bottom:8px;row-gap:8px}
+ .srch{order:3;flex-basis:100%;max-width:none}
+ .bar{flex-wrap:nowrap;overflow-x:auto;padding:6px 12px;scrollbar-width:none}
+ .bar select,.sum{display:none}
+ .seg button{padding:0 13px;font-size:14px;min-height:40px}
+ .fbtn{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:40px;padding:0 14px;border:1px solid var(--ink);border-radius:999px;background:var(--paper);color:var(--ink);font:600 14px Archivo,sans-serif;cursor:pointer}
+ .fbtn b{background:var(--coral);color:#16213e;border-radius:999px;font-size:12px;padding:0 6px}
+ .chips{flex-wrap:nowrap}
+ .app{display:block}
+ #map{position:absolute;inset:0}
+ .legend{top:10px;bottom:auto;left:auto;right:10px;max-width:200px;padding:6px 9px}
+ .legend .t button{display:inline}
+ .legend.min .body{display:none}.legend.min .t{margin:0}
+ #sheet{position:absolute;left:0;right:0;bottom:0;height:100%;z-index:5;border-left:0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.16);transform:translateY(calc(100% - 128px));transition:transform .28s cubic-bezier(.2,.8,.2,1);touch-action:none}
+ #sheet[data-s=half]{transform:translateY(45%)}
+ #sheet[data-s=full]{transform:translateY(0)}
+ #sheet.drag{transition:none}
+ .grab{display:flex;justify-content:center;align-items:center;height:26px;flex:none;cursor:grab;border:0;background:none;width:100%}
+ .grab::before{content:"";width:44px;height:5px;border-radius:3px;background:var(--line)}
+ #panel{padding-top:0;touch-action:pan-y}
+ #sheet[data-s=peek] #panel{overflow:hidden}
+ #sheet[data-s=half] #panel{padding-bottom:calc(45dvh + 24px)}
+}
 </style>
 </head>
 <body>
 <header class="top"><a class="logo" href="/" aria-label="metrus.pl – strona główna"><svg class="pin" viewBox="0 0 48 60" aria-hidden="true"><path d="M24 1.5C11.6 1.5 1.5 11.4 1.5 23.6 1.5 39.2 24 58.5 24 58.5S46.5 39.2 46.5 23.6C46.5 11.4 36.4 1.5 24 1.5Z"/><text x="24" y="30.5" text-anchor="middle">m²</text></svg><span class="wm"><span>metrus<b>.pl</b></span><svg class="rl" viewBox="0 0 170 11" preserveAspectRatio="none" aria-hidden="true"><rect width="170" height="2.5"/><rect width="2.5" height="11"/><rect x="34" width="1.5" height="6"/><rect x="68" width="1.5" height="6"/><rect x="84" width="2.5" height="11"/><rect x="102" width="1.5" height="6"/><rect x="136" width="1.5" height="6"/><rect x="167.5" width="2.5" height="11"/></svg></span></a>
+<div class="srch" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Wpisz adres, ulicę lub miejscowość" aria-label="Szukaj adresu, ulicy lub miejscowości" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ac">
+<ul class="ac" id="ac" role="listbox" hidden></ul></div>
+<button class="menu" aria-label="Menu" aria-expanded="false" onclick="var t=this.parentNode;t.classList.toggle('open');this.setAttribute('aria-expanded',t.classList.contains('open'))">☰</button>
 <nav><a href="/m/">Miejscowości</a><a href="/odsprzedaze.html">Szybkie odsprzedaże</a><a href="/o-danych.html">O danych</a></nav></header>
-<section class="hero">
-<h1 id="headline">Za ile naprawdę sprzedają się mieszkania w Poznaniu i okolicach</h1>
-<div class="hint">Ceny z aktów notarialnych, nie z ogłoszeń. Każda kropka to budynek. Kliknij, żeby zobaczyć każdą sprzedaż.</div>
-<div class="kpis" id="kpis"></div>
-</section>
 <div class="bar">
- <div class="seg" id="segKind"><button data-v="flat" aria-pressed="true">Mieszkania</button><button data-v="house" aria-pressed="false">Domy</button><button data-v="plot" aria-pressed="false">Działki</button></div>
+ <div class="seg" id="segKind" role="group" aria-label="Rodzaj nieruchomości"><button data-v="flat" aria-pressed="true">Mieszkania</button><button data-v="house" aria-pressed="false">Domy</button><button data-v="plot" aria-pressed="false">Działki</button></div>
+ <button class="fbtn" id="fbtn" type="button">Filtry</button>
  <select id="selTime" aria-label="Okres"><option value="12">Ostatnie 12 miesięcy</option><option value="24" selected>Ostatnie 2 lata</option><option value="all">Od 2022</option></select>
  <select id="selMkt" aria-label="Rynek"><option value="">Wszystkie rynki</option><option value="P">Od dewelopera</option><option value="W">Z drugiej ręki</option></select>
- <input id="q" list="ql" placeholder="Miejscowość lub ulica…" aria-label="Szukaj" style="flex:1 1 200px;max-width:320px"><datalist id="ql"></datalist>
+ <div class="chips" id="chips"></div>
+ <h1 class="sum" id="headline">Ceny mieszkań w Poznaniu i okolicach z aktów notarialnych</h1>
 </div>
-<div class="legend" id="legend"></div>
-<div class="app"><div id="map"></div><aside id="panel" aria-live="polite"><p class="hint">Wczytywanie danych…</p></aside></div>
-<footer>Źródło: Rejestr Cen Nieruchomości (GUGiK), dane z aktów notarialnych. Podkład mapy © OpenStreetMap, OpenFreeMap. Metrus nie publikuje danych osobowych. To analiza porównawcza, nie operat szacunkowy.</footer>
+<div class="app"><div id="map"><div class="legend" id="legend"></div></div>
+<aside id="sheet" data-s="peek" aria-label="Szczegóły"><button class="grab" id="grab" aria-label="Rozwiń lub zwiń panel"></button><div id="panel" aria-live="polite"><p class="hint">Wczytywanie danych…</p></div></aside></div>
+<dialog id="fdlg" aria-labelledby="fdh"><h2 id="fdh">Filtry</h2>
+<label for="selTime2">Okres</label><select id="selTime2"><option value="12">Ostatnie 12 miesięcy</option><option value="24">Ostatnie 2 lata</option><option value="all">Od 2022</option></select>
+<label for="selMkt2">Rynek</label><select id="selMkt2"><option value="">Wszystkie rynki</option><option value="P">Od dewelopera</option><option value="W">Z drugiej ręki</option></select>
+<button class="go" id="fgo" type="button">Pokaż wyniki</button></dialog>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="/app.js"></script>
 </body>

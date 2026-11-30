@@ -1,37 +1,45 @@
 {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const zl = n => n == null ? '–' : Math.round(n).toLocaleString('pl-PL').replace(/ /g, ' ');
+const zl = n => n == null ? '–' : Math.round(n).toLocaleString('pl-PL').replace(/ /g, ' ');
 const zlk = n => n == null ? '–' : n >= 1e6 ? (n / 1e6).toLocaleString('pl-PL', {maximumFractionDigits: 2}) + ' mln zł' : zl(n) + ' zł';
+const pct = x => (x > 0 ? '+' : '') + x.toFixed(1).replace('.', ',') + '%';
 const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const fmtD = d => d ? d.split('-').reverse().join('.') : '–';
 const slug = s => s.replace(/ł/g, 'l').replace(/Ł/g, 'L').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const norm = s => String(s).replace(/ł/g, 'l').replace(/Ł/g, 'l').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const MKT = {P: 'od dewelopera', W: 'z drugiej ręki', '?': 'rynek nieznany'};
 const PARTY = {F: 'osoba prywatna', P: 'firma', G: 'gmina', S: 'Skarb Państwa', I: 'inny'};
 const RAMP = ['#0d7680', '#4f9f93', '#b5b48c', '#e3a066', '#cf5a4e', '#990f3d'];
+const GREY = '#9a8f89', CORAL = '#ff6b4a', INK = '#16213e';
 const STEPS = {
   flat: [[8000, '<8 tys. zł/m²'], [10000, '8–10 tys.'], [12000, '10–12 tys.'], [14000, '12–14 tys.'], [17000, '14–17 tys.'], [1e9, '>17 tys. zł/m²']],
   house: [[700000, '<0,7 mln zł'], [900000, '0,7–0,9 mln'], [1100000, '0,9–1,1 mln'], [1400000, '1,1–1,4 mln'], [1800000, '1,4–1,8 mln'], [1e12, '>1,8 mln zł']],
   plot: [[250, '<250 zł/m²'], [400, '250–400'], [550, '400–550'], [700, '550–700'], [900, '700–900'], [1e9, '>900 zł/m²']],
 };
-const colorFor = (v, k) => { if (v == null) return '#9a8f89'; const st = STEPS[k]; for (let i = 0; i < st.length; i++) if (v < st[i][0]) return RAMP[i]; return RAMP[5]; };
+const colorFor = (v, k) => { if (v == null) return GREY; const st = STEPS[k]; for (let i = 0; i < st.length; i++) if (v < st[i][0]) return RAMP[i]; return RAMP[5]; };
+const mobile = () => innerWidth < 900;
+const dist = (la1, lo1, la2, lo2) => { const dx = (lo2 - lo1) * Math.cos(la1 * Math.PI / 180) * 111320, dy = (la2 - la1) * 110540; return Math.hypot(dx, dy); };
+const DEF = {time: '24', mkt: ''};
 
-let META, FLATS, HOUSES, PLOTS, map, state = {kind: 'flat', time: '24', mkt: ''};
+let META, FLATS, HOUSES, PLOTS, FLIPS, map, CUR = {type: 'FeatureCollection', features: []};
+let state = {kind: 'flat', time: '24', mkt: ''}, mode = 'list', selId = null, radius = 500, IDX = null;
 const chunkCache = {};
-let lastDate = '2026-12-01';
-const cutoff = () => { if (state.time === 'all') return '0000'; const d = new Date(lastDate); d.setMonth(d.getMonth() - (+state.time)); return d.toISOString().slice(0, 7); };
+let lastDate = '2026-12-01', ready = false;
+const cutoffFor = t => { if (t === 'all') return '0000'; const d = new Date(lastDate); d.setMonth(d.getMonth() - (+t)); return d.toISOString().slice(0, 7); };
+const cutoff = () => cutoffFor(state.time);
+const periodLabel = t => ({12: 'ostatnie 12 miesięcy', 24: 'ostatnie 2 lata', all: 'od 2022'})[t];
 
-function kpis() {
+// pewność wyniku: im więcej typowych sprzedaży, tym pewniej
+function conf(n) {
+  const l = n >= 20 ? 3 : n >= 8 ? 2 : n >= 1 ? 1 : 0;
+  const t = ['brak danych', 'niska pewność', 'średnia pewność', 'wysoka pewność'][l];
+  return `<span class="conf" title="Na podstawie ${n} typowych sprzedaży. Wysoka: 20 i więcej, średnia: 8–19, niska: mniej niż 8."><i>${[1, 2, 3].map(i => `<b class="${i <= l ? 'on' : ''}"></b>`).join('')}</i>${t} · ${zl(n)} sprzedaży</span>`;
+}
+
+function headline() {
   const o = META.overall, ch = o.med12 && o.medPrev ? (o.med12 / o.medPrev - 1) * 100 : null;
-  const pzn = META.towns.find(t => t.name === 'Poznań');
-  $('#headline').textContent = `Mieszkanie w Poznaniu i okolicach: ok. ${zl(Math.round(o.med12 / 100) * 100)} zł za metr`;
-  const k = [
-    [zl(o.med12) + ' zł/m²', `mediana z ${zl(o.n12)} sprzedaży mieszkań w ostatnich 12 miesiącach`],
-    [(ch > 0 ? '+' : '') + (ch ?? 0).toFixed(1).replace('.', ',') + '%', `zmiana r/r (rok wcześniej ${zl(o.medPrev)} zł/m²)`, ch > 0 ? 'up' : ''],
-    [pzn ? zl(pzn.med12) + ' zł/m²' : '–', 'sam Poznań, 12 miesięcy'],
-    [zl(o.nAll), `sprzedaży mieszkań od 2022, ${zl(o.nHouses)} domów, ${zl(o.nPlots)} działek`],
-  ];
-  $('#kpis').innerHTML = k.map(([b, t, c]) => `<div class="kpi"><b class="${c || ''}">${esc(b)}</b><span>${esc(t)}</span></div>`).join('');
+  $('#headline').innerHTML = `Mieszkania, Poznań i okolice: <b>${zl(o.med12)} zł/m²</b> · <span class="${ch > 0 ? 'up' : ''}">${pct(ch ?? 0)} r/r</span><br><span style="font-weight:400;font-size:13px">mediana z ${zl(o.n12)} sprzedaży w 12 mies., ceny z aktów notarialnych</span>`;
 }
 
 function flatFeature(b) {
@@ -41,7 +49,7 @@ function flatFeature(b) {
   const m = median(tx.filter(t => t[1]).map(t => t[1]));
   return {type: 'Feature', geometry: {type: 'Point', coordinates: [b[2], b[1]]},
     properties: {id: b[0], c: colorFor(m, 'flat'), r: Math.min(4 + Math.sqrt(tx.length) * 1.5, 16), m: m || 0, n: tx.length,
-      t: (b[4] ? b[4] + ' ' + b[5] : 'budynek') + ', ' + FLATS.towns[b[3]]}};
+      t: (b[4] ? b[4] + ' ' + b[5] : 'budynek bez adresu') + ', ' + FLATS.towns[b[3]]}};
 }
 
 async function loadKind(k) {
@@ -49,136 +57,361 @@ async function loadKind(k) {
   if (k === 'plot' && !PLOTS) PLOTS = await (await fetch('/data/plots.json')).json();
 }
 
-function features() {
-  const c = cutoff(), k = state.kind, out = [];
-  if (k === 'flat') { for (const b of FLATS.b) { const f = flatFeature(b); if (f) out.push(f); } }
+function features(st = state) {
+  const c = cutoffFor(st.time), k = st.kind, out = [];
+  if (k === 'flat') { const s0 = state; state = st; for (const b of FLATS.b) { const f = flatFeature(b); if (f) out.push(f); } state = s0; }
   else if (k === 'house') {
-    HOUSES.forEach((h, i) => { if (h[0].slice(0, 7) < c || (state.mkt && h[5] !== state.mkt)) return;
-      out.push({type: 'Feature', geometry: {type: 'Point', coordinates: [h[12], h[11]]}, properties: {id: 'h' + i, c: h[7] || !h[14] ? '#9a8f89' : colorFor(h[1], 'house'), r: 6, t: (h[9] ? h[9] + ' ' + h[10] : 'dom') + ', ' + h[8]}}); });
+    HOUSES.forEach((h, i) => { if (h[0].slice(0, 7) < c || (st.mkt && h[5] !== st.mkt)) return;
+      out.push({type: 'Feature', geometry: {type: 'Point', coordinates: [h[12], h[11]]}, properties: {id: 'h' + i, c: h[7] || !h[14] ? GREY : colorFor(h[1], 'house'), r: 6, m: h[1], n: 1, d: h[0], t: (h[9] ? h[9] + ' ' + h[10] : 'dom') + ', ' + h[8]}}); });
   } else {
-    PLOTS.forEach((p, i) => { if (p[0].slice(0, 7) < c || (state.mkt && p[5] !== state.mkt)) return;
+    PLOTS.forEach((p, i) => { if (p[0].slice(0, 7) < c || (st.mkt && p[5] !== st.mkt)) return;
       const typ = p[14];
-      out.push({type: 'Feature', geometry: {type: 'Point', coordinates: [p[12], p[11]]}, properties: {id: 'p' + i, c: typ ? colorFor(p[13], 'plot') : '#9a8f89', r: typ ? 6 : 3.5, t: 'dz. ' + (p[10] || '').split(',')[0] + ', ' + p[8]}}); });
+      out.push({type: 'Feature', geometry: {type: 'Point', coordinates: [p[12], p[11]]}, properties: {id: 'p' + i, c: typ ? colorFor(p[13], 'plot') : GREY, r: typ ? 6 : 3.5, m: typ ? p[13] : 0, n: 1, d: p[0], t: 'dz. ' + (p[10] || '').split(',')[0] + ', ' + p[8]}}); });
   }
   return {type: 'FeatureCollection', features: out};
 }
 
 function legend() {
-  const k = state.kind;
-  $('#legend').innerHTML = STEPS[k].map((s, i) => `<span><i style="background:${RAMP[i]}"></i>${esc(s[1])}</span>`).join('') +
-    `<span><i style="background:#9a8f89"></i>${k === 'flat' ? 'brak typowej ceny' : k === 'plot' ? 'droga / udział / nietypowa' : 'udział / nietypowa'}</span>` +
-    `<span>${k === 'flat' ? 'Kolor: mediana zł/m² w budynku, wielkość: liczba sprzedaży' : k === 'house' ? 'Kolor: cena całego domu z działką' : 'Kolor: cena za m² działki'}</span>`;
+  const k = state.kind, el = $('#legend'), min = el.classList.contains('min') || (!el.dataset.init && mobile());
+  el.dataset.init = 1;
+  el.innerHTML = `<div class="t"><span>${min ? 'Legenda' : k === 'flat' ? 'Mediana zł/m² w budynku' : k === 'house' ? 'Cena domu z działką' : 'Cena działki za m²'}</span><button type="button" id="lgt">${min ? 'pokaż' : 'ukryj'}</button></div><div class="body">` +
+    STEPS[k].map((s, i) => `<span><i style="background:${RAMP[i]}"></i>${esc(s[1])}</span>`).join('') +
+    `<span><i style="background:${GREY}"></i>${k === 'flat' ? 'brak typowej ceny' : k === 'plot' ? 'droga, udział, nietypowa' : 'udział, nietypowa'}</span>` +
+    (k === 'flat' ? '<span class="foot">Większa kropka = więcej sprzedaży</span>' : '') + '</div>';
+  el.classList.toggle('min', min);
+  $('#lgt').onclick = () => { el.classList.toggle('min'); legend(); };
 }
 
-async function redraw() { await loadKind(state.kind); map.getSource('pts').setData(features()); legend(); }
-
-function intro() {
-  const o = META.overall;
-  $('#panel').innerHTML = `<div class="pmeta">Poznań i powiat poznański</div><div class="ptitle">Kliknij kropkę na mapie</div>
-  <p class="hint">Zobaczysz każdą sprzedaż w budynku: datę, metraż, piętro i cenę z aktu notarialnego. Na górze zmienisz okres i rynek.</p>
-  <h3 style="margin:16px 0 6px">Najwięcej sprzedaży</h3><table><tbody>${META.towns.filter(t => t.n12).sort((a, b) => b.n12 - a.n12).slice(0, 14).map(t =>
-    `<tr><td><a href="/m/${t.slug}/">${esc(t.name)}</a></td><td class="n">${zl(t.med12)} zł/m²</td><td class="n hint">${t.n12}</td></tr>`).join('')}</tbody></table>
-  <p class="hint">Dane do ${fmtD(o.last)}. <a href="/odsprzedaze.html">${zl(o.nFlips)} szybkich odsprzedaży</a> w rejestrze.</p>`;
+function chips() {
+  const c = [];
+  if (state.time !== DEF.time) c.push(['time', periodLabel(state.time)]);
+  if (state.mkt) c.push(['mkt', state.mkt === 'P' ? 'Od dewelopera' : 'Z drugiej ręki']);
+  $('#chips').innerHTML = c.map(([k, l]) => `<span class="chipx">${esc(l)}<button type="button" data-k="${k}" aria-label="Usuń filtr ${esc(l)}">×</button></span>`).join('');
+  $('#fbtn').innerHTML = 'Filtry' + (c.length ? ` <b>${c.length}</b>` : '');
+  $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { state[b.dataset.k] = DEF[b.dataset.k]; syncControls(); redraw(); });
 }
+function syncControls() { $('#selTime').value = state.time; $('#selMkt').value = state.mkt; $('#selTime2').value = state.time; $('#selMkt2').value = state.mkt; }
+
+async function redraw() {
+  await loadKind(state.kind);
+  CUR = features();
+  map.getSource('pts')?.setData(CUR);
+  legend(); chips();
+  if (mode === 'list') listView();
+}
+
+// ---------- panel: lista w widoku ----------
+function inView() {
+  const b = map.getBounds();
+  return CUR.features.filter(f => { const [x, y] = f.geometry.coordinates; return x >= b.getWest() && x <= b.getEast() && y >= b.getSouth() && y <= b.getNorth(); });
+}
+
+function listView() {
+  mode = 'list'; selId = null; setSel(null); setRing(null);
+  if (!ready) return;
+  const v = inView(), k = state.kind;
+  let head = '', items = '';
+  if (k === 'flat') {
+    const c = cutoff(), ppm = [];
+    const ids = new Set(v.map(f => f.properties.id));
+    for (const b of FLATS.b) if (ids.has(b[0])) for (const t of b[6]) if (t[0] >= c && t[1] && (!state.mkt || t[2] === state.mkt)) ppm.push(t[1]);
+    const m = median(ppm);
+    head = `<div class="pmeta">W widocznym obszarze · ${periodLabel(state.time)}</div><div class="big">${m ? zl(m) + ' zł/m²' : 'brak sprzedaży'}</div>${conf(ppm.length)}`;
+    items = v.sort((a, b) => b.properties.n - a.properties.n).slice(0, 60).map(f => { const p = f.properties, [s, ...r] = p.t.split(', ');
+      return `<li tabindex="0" data-id="${p.id}"><i style="background:${p.c}"></i><span class="a">${esc(s)}<small>${esc(r.join(', '))}</small></span><span class="v">${p.m ? zl(p.m) + ' zł/m²' : '–'}<small>${p.n} sprzedaży</small></span></li>`; }).join('');
+    head += `<h3>Budynki w widoku (${v.length}${v.length > 60 ? ', pokazuję 60 z największą liczbą sprzedaży' : ''})</h3>`;
+  } else {
+    const vals = v.map(f => f.properties.m).filter(Boolean), m = median(vals);
+    head = `<div class="pmeta">W widocznym obszarze · ${periodLabel(state.time)}</div><div class="big">${m ? (k === 'house' ? zlk(m) : zl(m) + ' zł/m²') : 'brak sprzedaży'}</div>${conf(vals.length)}
+      <div class="pmeta">${k === 'house' ? 'mediana ceny domu z działką' : 'mediana ceny ziemi za m², bez dróg i udziałów'}</div>`;
+    items = v.sort((a, b) => (b.properties.d > a.properties.d ? 1 : -1)).slice(0, 60).map(f => { const p = f.properties, [s, ...r] = p.t.split(', ');
+      return `<li tabindex="0" data-id="${p.id}"><i style="background:${p.c}"></i><span class="a">${esc(s)}<small>${esc(r.join(', '))} · ${fmtD(p.d)}</small></span><span class="v">${p.m ? (k === 'house' ? zlk(p.m) : zl(p.m) + ' zł/m²') : '–'}</span></li>`; }).join('');
+    head += `<h3>Najnowsze sprzedaże w widoku (${v.length})</h3>`;
+  }
+  $('#panel').innerHTML = head + (items ? `<ul class="bl">${items}</ul>` : '<p class="hint">Przesuń lub oddal mapę, żeby zobaczyć sprzedaże.</p>') +
+    `<p class="src">Ceny z Rejestru Cen Nieruchomości (GUGiK), czyli z aktów notarialnych, dane do ${fmtD(META.overall.last)}. Podkład mapy © OpenStreetMap, OpenFreeMap. Metrus nie publikuje danych osobowych. To analiza porównawcza, nie operat szacunkowy. <a href="/o-danych.html">Skąd są dane</a></p>`;
+  $('#panel').querySelectorAll('ul.bl li').forEach(li => {
+    li.onclick = () => openId(li.dataset.id, true);
+    li.onkeydown = e => { if (e.key === 'Enter') openId(li.dataset.id, true); };
+    li.onmouseenter = () => setHover(li.dataset.id); li.onmouseleave = () => setHover(null);
+  });
+}
+
+// ---------- mapa: podświetlenia, okrąg ----------
+function setSel(id) { if (map?.getLayer('sel')) map.setFilter('sel', ['==', ['get', 'id'], id || '']); }
+function setHover(id) { if (map?.getLayer('hov')) map.setFilter('hov', ['==', ['get', 'id'], id || '']); }
+function setRing(c, r) {
+  const src = map?.getSource('ring'); if (!src) return;
+  if (!c) { src.setData({type: 'FeatureCollection', features: []}); return; }
+  const pts = []; for (let i = 0; i <= 64; i++) { const a = i / 64 * 2 * Math.PI; pts.push([c[0] + r * Math.cos(a) / (111320 * Math.cos(c[1] * Math.PI / 180)), c[1] + r * Math.sin(a) / 110540]); }
+  src.setData({type: 'Feature', geometry: {type: 'Polygon', coordinates: [pts]}});
+}
+function focusPoint(lng, lat, zoom) {
+  const pad = mobile() ? {top: 20, bottom: innerHeight * 0.5, left: 20, right: 20} : {top: 40, bottom: 40, left: 40, right: 40};
+  map.easeTo({center: [lng, lat], zoom: Math.max(map.getZoom(), zoom || 15), padding: pad, duration: 600});
+}
+
+function openId(id, fly) {
+  if (id[0] === 'b') { history.replaceState(null, '', '#b=' + id); showFlat(id, fly); }
+  else if (id[0] === 'h') showHouse(+id.slice(1), fly); else showPlot(+id.slice(1), fly);
+  sheet(mobile() ? 'half' : null);
+}
+
+function backBtn() { return `<button class="back" type="button" id="back">← ${state.kind === 'flat' ? 'Lista budynków' : 'Lista sprzedaży'}</button>`; }
+function wireBack() { const b = $('#back'); if (b) b.onclick = () => { history.replaceState(null, '', location.pathname); listView(); sheet(mobile() ? 'peek' : null); }; }
 
 function cmp(rows) {
-  const v = rows.map(r => r[1]).filter(Boolean), max = Math.max(...v), min = Math.min(...v) * 0.85;
-  return `<div class="cmp">${rows.map(([l, x]) => `<div><span>${esc(l)}</span><span class="tr"><i style="width:${x ? Math.max(4, (x - min) / (max - min || 1) * 100) : 0}%"></i></span><em>${x ? zl(x) : '–'}</em></div>`).join('')}</div>`;
+  const v = rows.map(r => r[1]).filter(Boolean); if (!v.length) return '';
+  const max = Math.max(...v), min = Math.min(...v) * 0.85;
+  return `<div class="cmp">${rows.map(([l, x, me]) => `<div class="${me ? 'me' : ''}"><span>${esc(l)}</span><span class="tr"><i style="width:${x ? Math.max(4, (x - min) / (max - min || 1) * 100) : 0}%"></i></span><em>${x ? zl(x) : '–'}</em></div>`).join('')}</div>`;
 }
 
-async function showFlat(bid) {
+// sprzedaże mieszkań w promieniu (z indeksu kompaktowego)
+function around(lat, lon, r, from) {
+  const out = [];
+  for (const b of FLATS.b) { if (Math.abs(b[1] - lat) > r / 100000 || dist(lat, lon, b[1], b[2]) > r) continue;
+    for (const t of b[6]) if (t[1] && t[0] >= from && (!state.mkt || t[2] === state.mkt)) out.push(t); }
+  return out;
+}
+
+// wykres: kwartalna mediana w promieniu + sprzedaże w budynku
+function chart(areaTx, ownTx) {
+  const q = ym => ym.slice(0, 4) + 'Q' + (Math.floor((+ym.slice(5, 7) - 1) / 3) + 1);
+  const g = {}; for (const t of areaTx) (g[q(t[0])] ||= []).push(t[1]);
+  const qs = Object.keys(g).sort().filter(k => g[k].length >= 3), line = qs.map(k => [k, median(g[k])]);
+  const own = ownTx.filter(t => t[8] && t[7]).map(t => [t[0].slice(0, 7), t[7]]);
+  if (line.length < 2 && own.length < 2) return '';
+  const xs = ym => { const y = +ym.slice(0, 4), m = ym.includes('Q') ? (+ym.slice(5) - 1) * 3 + 1.5 : +ym.slice(5, 7); return y * 12 + m; };
+  const x0 = xs('2022-01'), x1 = xs(lastDate.slice(0, 7)) + 1;
+  const vals = [...line.map(l => l[1]), ...own.map(o => o[1])], lo = Math.min(...vals) * 0.92, hi = Math.max(...vals) * 1.05;
+  const W = 380, H = 150, L = 40, B = 20, X = v => L + (xs(v) - x0) / (x1 - x0) * (W - L - 6), Y = v => 8 + (1 - (v - lo) / (hi - lo)) * (H - B - 8);
+  const ticks = [lo + (hi - lo) * 0.15, lo + (hi - lo) * 0.5, lo + (hi - lo) * 0.85];
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Wykres ceny za metr w czasie">
+    ${ticks.map(t => `<line x1="${L}" x2="${W}" y1="${Y(t)}" y2="${Y(t)}" stroke="currentColor" opacity=".1"/><text x="${L - 5}" y="${Y(t) + 4}" text-anchor="end">${Math.round(t / 1000)}k</text>`).join('')}
+    ${['2022', '2023', '2024', '2025', '2026'].map(y => `<text x="${X(y + '-07')}" y="${H - 4}" text-anchor="middle">${y}</text>`).join('')}
+    ${line.length > 1 ? `<polyline fill="none" stroke="${INK}" stroke-width="2.2" points="${line.map(([k, v]) => X(k) + ',' + Y(v)).join(' ')}"/>` : ''}
+    ${own.map(([k, v]) => `<circle cx="${X(k)}" cy="${Y(v)}" r="3.6" fill="${CORAL}" stroke="#fff" stroke-width="1"/>`).join('')}
+  </svg><div class="lg"><span><i style="background:${INK}"></i>mediana w promieniu ${radius} m (kwartały)</span><span><i style="background:${CORAL};height:8px;width:8px;border-radius:50%"></i>sprzedaże w tym budynku</span></div>`;
+}
+
+async function showFlat(bid, fly) {
   const b = FLATS.b.find(x => x[0] === bid); if (!b) return;
+  mode = 'card'; selId = bid; setSel(bid);
+  if (fly) focusPoint(b[2], b[1], 16);
   const ch = b[8];
   if (!chunkCache[ch]) chunkCache[ch] = await (await fetch('/data/b/' + ch + '.json')).json();
+  if (selId !== bid) return;
+  if (!FLIPS && b[7]) FLIPS = await (await fetch('/data/flips.json')).json();
   const tx = chunkCache[ch][bid] || [];
   const town = FLATS.towns[b[3]], tm = META.towns.find(t => t.name === town) || {};
-  const c = cutoff().slice(0, 7);
-  const typ = tx.filter(t => t[8] && t[0].slice(0, 7) >= c).map(t => t[7]);
+  const c = cutoff();
+  const typ = tx.filter(t => t[8] && t[0].slice(0, 7) >= c && (!state.mkt || t[5] === state.mkt)).map(t => t[7]);
   const m = median(typ);
+  let streetM = null, streetN = 0;
+  if (b[4]) { const s = [], nb4 = norm(b[4]); for (const x of FLATS.b) if (x[3] === b[3] && x[4] && norm(x[4]) === nb4) for (const t of x[6]) if (t[0] >= c && t[1] && (!state.mkt || t[2] === state.mkt)) s.push(t[1]); streetM = median(s); streetN = s.length; }
+  const area = around(b[1], b[2], radius, c), areaAll = around(b[1], b[2], radius, '0000');
+  const am = median(area.map(t => t[1]));
+  const flips = b[7] && FLIPS ? FLIPS.filter(f => f[11] === bid) : [];
   const rows = tx.map(t => {
     const notes = [];
     if (!t[8]) notes.push(t[10] ? 'sprzedaż udziału ' + t[10] : t[6] === 'G' || t[6] === 'S' ? 'sprzedaż przez ' + PARTY[t[6]] : 'nietypowa, pominięta w medianie');
     if (t[9]) notes.push('cała umowa ' + zl(t[9]) + ' zł (np. z miejscem postojowym)');
-    if (t[11]) notes.push('ten lokal sprzedano ponownie w ciągu 2 lat');
     return `<tr style="${t[8] ? '' : 'opacity:.55'}"><td>${fmtD(t[0])}<span class="note"><span class="chip ${t[5]}">${MKT[t[5]] || ''}</span>${t[11] ? ' <span class="chip F">odsprzedaż</span>' : ''}</span></td>
-      <td class="n">${String(t[2]).replace('.', ',')} m²<span class="note">${t[3] ? 'kond. ' + esc(t[3]) : ''}${t[4] ? ' · ' + t[4] + ' izby' : ''}</span></td>
+      <td class="n">${String(t[2]).replace('.', ',')} m²<span class="note">${t[3] ? 'piętro ' + esc(t[3]) : ''}${t[4] ? ' · ' + t[4] + ' izby' : ''}</span></td>
       <td class="n">${zlk(t[1])}<span class="note">${t[7] ? zl(t[7]) + ' zł/m²' : ''}</span>${notes.length ? `<span class="note" style="text-align:left;white-space:normal">${esc(notes.join('; '))}</span>` : ''}</td></tr>`;
   }).join('');
-  $('#panel').innerHTML = `<div class="pmeta">Budynek · <a href="/m/${slug(town)}/">${esc(town)}</a></div>
-   <div class="ptitle">${b[4] ? (b[9] ? 'ok. ' : '') + 'ul. ' + esc(b[4]) + ' ' + esc(b[5]) : 'Budynek bez adresu w rejestrze'}</div>${b[9] ? '<p class="note">Adres dopasowany do najbliższego punktu adresowego. Rejestr cen nie podaje adresu dla tego budynku.</p>' : ''}
+  const sv = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${b[1]},${b[2]}`;
+  $('#panel').innerHTML = `${backBtn()}<div class="pmeta">Budynek · <a href="/m/${slug(town)}/">${esc(town)}</a></div>
+   <div class="ptitle">${b[4] ? (b[9] ? 'ok. ' : '') + 'ul. ' + esc(b[4]) + ' ' + esc(b[5]) : 'Budynek bez adresu w rejestrze'}</div>
+   ${b[9] ? '<p class="note">Adres dopasowany do najbliższego punktu adresowego, bo rejestr nie podaje go dla tego budynku.</p>' : ''}
    <div class="big">${m ? zl(m) + ' zł/m²' : 'brak typowej ceny'}</div>
-   <div class="pmeta">mediana z ${typ.length} typowych sprzedaży w wybranym okresie · ${tx.length} wpisów od 2022</div>
-   ${cmp([['Ten budynek', m], [town, tm.med12], ['Poznań i okolice', META.overall.med12]])}
-   ${b[4] ? `<p class="hint"><a href="/m/${slug(town)}/${slug(b[4])}/">Wszystkie budynki przy ul. ${esc(b[4])} →</a></p>` : ''}
-   <table><thead><tr><th>Data</th><th class="n">Metraż</th><th class="n">Cena</th></tr></thead><tbody>${rows}</tbody></table>`;
+   <div class="pmeta">mediana w budynku · ${periodLabel(state.time)}</div>${conf(typ.length)}
+   ${cmp([['Ten budynek', m, 1], b[4] ? ['ul. ' + b[4], streetM] : null, [`Promień ${radius} m`, am], [town, tm.med12], ['Poznań i okolice', META.overall.med12]].filter(Boolean))}
+   <h3>Okolica</h3>
+   <div class="rad" role="group" aria-label="Promień">${[250, 500, 1000].map(r => `<button type="button" data-r="${r}" aria-pressed="${r === radius}">${r < 1000 ? r + ' m' : '1 km'}</button>`).join('')}</div>
+   <div class="pmeta">W promieniu ${radius} m: <b style="color:var(--ink)">${am ? zl(am) + ' zł/m²' : 'brak sprzedaży'}</b> · ${conf(area.length)}</div>
+   ${chart(areaAll, tx)}
+   ${flips.length ? `<h3>Odsprzedaże w tym budynku</h3><table><tbody>${flips.map(f => `<tr><td>${String(f[3]).replace('.', ',')} m²<span class="note">kupno ${fmtD(f[4])} · ${zlk(f[5])}</span></td><td class="n"><b>${pct(f[10])}</b><span class="note">sprzedaż ${fmtD(f[7])} · ${zlk(f[8])}, po ${String(f[9]).replace('.', ',')} mies.</span></td></tr>`).join('')}</tbody></table><p class="note">Zmiana ceny tego samego lokalu. Nie uwzględnia kosztów remontu.</p>` : ''}
+   <h3>Wszystkie sprzedaże (${tx.length})</h3>
+   <table><thead><tr><th>Data</th><th class="n">Metraż</th><th class="n">Cena</th></tr></thead><tbody>${rows}</tbody></table>
+   <div class="links">${b[4] ? `<a href="/m/${slug(town)}/${slug(b[4])}/">Ulica ${esc(b[4])} →</a>` : ''}<a href="${sv}" target="_blank" rel="noopener">Street View ↗</a></div>`;
+  wireBack();
+  $('#panel').querySelectorAll('.rad button').forEach(x => x.onclick = () => { radius = +x.dataset.r; showFlat(bid); });
+  setRing([b[2], b[1]], radius);
   $('#panel').scrollTop = 0;
 }
 
-function showHouse(i) {
-  const h = HOUSES[i];
+function nearby(arr, lat, lon, r, val) {
+  const c = cutoff(), v = [];
+  for (const x of arr) if (x[0].slice(0, 7) >= c && val(x) && dist(lat, lon, x[11], x[12]) <= r) v.push(val(x));
+  return v;
+}
+
+function showHouse(i, fly) {
+  const h = HOUSES[i]; mode = 'card'; selId = 'h' + i; setSel(selId);
+  if (fly) focusPoint(h[12], h[11], 15);
   const ppm = h[2] ? Math.round(h[1] / h[2]) : null;
-  $('#panel').innerHTML = `<div class="pmeta">Dom / nieruchomość zabudowana · ${fmtD(h[0])} · <a href="/m/${slug(h[8])}/">${esc(h[8])}</a></div>
+  const nb = nearby(HOUSES, h[11], h[12], 1000, x => !x[7] && x[14] ? x[1] : 0), nm = median(nb);
+  setRing([h[12], h[11]], 1000);
+  $('#panel').innerHTML = `${backBtn()}<div class="pmeta">Dom / nieruchomość zabudowana · ${fmtD(h[0])} · <a href="/m/${slug(h[8])}/">${esc(h[8])}</a></div>
   <div class="ptitle">${h[9] ? 'ul. ' + esc(h[9]) + ' ' + esc(h[10]) : 'Nieruchomość bez adresu w rejestrze'}</div>
   <div class="big">${zlk(h[1])}</div><div class="pmeta"><span class="chip ${h[5]}">${MKT[h[5]] || ''}</span> · sprzedał(a): ${PARTY[h[6]] || 'inny'}${h[7] ? ' · udział ' + esc(h[7]) : ''}</div>
   <table style="margin-top:12px"><tbody><tr><td>Powierzchnia budynku</td><td class="n">${h[2] ? zl(h[2]) + ' m²' : 'nie podano'}</td></tr>
   <tr><td>Działka</td><td class="n">${h[3] ? zl(h[3] * 10000) + ' m²' : '–'}</td></tr><tr><td>Cena za m² budynku</td><td class="n">${ppm ? zl(ppm) + ' zł' : '–'}</td></tr>
   <tr><td>Rodzaj budynku</td><td class="n">${esc(h[4] || '–')}</td></tr></tbody></table>${h[13] ? `<p class="hint">Uwagi z rejestru: ${esc(h[13])}</p>` : ''}
-  <p class="hint">Cena obejmuje budynek razem z gruntem.</p>`;
+  <h3>Okolica: domy w promieniu 1 km</h3><div class="pmeta">mediana ${nm ? zlk(nm) : '–'} · ${conf(nb.length)}</div>
+  <p class="hint">Cena obejmuje budynek razem z gruntem.</p>
+  <div class="links"><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${h[11]},${h[12]}" target="_blank" rel="noopener">Street View ↗</a></div>`;
+  wireBack(); $('#panel').scrollTop = 0;
 }
 
-function showPlot(i) {
-  const p = PLOTS[i];
-  $('#panel').innerHTML = `<div class="pmeta">Działka · ${fmtD(p[0])} · <a href="/m/${slug(p[8])}/">${esc(p[8])}</a></div>
+function showPlot(i, fly) {
+  const p = PLOTS[i]; mode = 'card'; selId = 'p' + i; setSel(selId);
+  if (fly) focusPoint(p[12], p[11], 15);
+  const nb = nearby(PLOTS, p[11], p[12], 1000, x => x[14] ? x[13] : 0), nm = median(nb);
+  setRing([p[12], p[11]], 1000);
+  $('#panel').innerHTML = `${backBtn()}<div class="pmeta">Działka · ${fmtD(p[0])} · <a href="/m/${slug(p[8])}/">${esc(p[8])}</a></div>
   <div class="ptitle">Dz. nr ${esc((p[10] || '–').replace(/,/g, ', '))}</div>
   <div class="big">${p[14] ? zl(p[13]) + ' zł/m²' : zlk(p[1])}</div><div class="pmeta">${p[14] ? 'cena ' + zlk(p[1]) + ' · ' : ''}<span class="chip ${p[5]}">${MKT[p[5]] || ''}</span> · sprzedał(a): ${PARTY[p[6]] || 'inny'}</div>
   <table style="margin-top:12px"><tbody><tr><td>Powierzchnia</td><td class="n">${p[2] ? zl(p[2]) + ' m²' : '–'}</td></tr><tr><td>Udział</td><td class="n">${p[7] ? esc(p[7]) : 'całość'}</td></tr>
   <tr><td>Plan miejscowy</td><td>${esc((p[3] || 'brak danych').replace(/([A-Z])/g, ' $1').toLowerCase())}</td></tr><tr><td>Ulica</td><td>${esc(p[9] || '–')}</td></tr></tbody></table>
-  ${p[16] ? `<p class="hint">Uwagi z rejestru: ${esc(p[16])}</p>` : ''}${p[14] ? '' : `<p class="hint">Ta sprzedaż nie pokazuje rynkowej ceny ziemi: ${p[15] ? 'to droga albo udział w drodze dojazdowej.' : p[7] ? 'sprzedano tylko udział.' : 'cena jest nietypowa albo działka bardzo mała.'}</p>`}`;
+  ${p[16] ? `<p class="hint">Uwagi z rejestru: ${esc(p[16])}</p>` : ''}${p[14] ? '' : `<p class="hint">Ta sprzedaż nie pokazuje rynkowej ceny ziemi: ${p[15] ? 'to droga albo udział w drodze dojazdowej.' : p[7] ? 'sprzedano tylko udział.' : 'cena jest nietypowa albo działka bardzo mała.'}</p>`}
+  <h3>Okolica: działki w promieniu 1 km</h3><div class="pmeta">mediana ${nm ? zl(nm) + ' zł/m²' : '–'} · ${conf(nb.length)}</div>
+  <div class="links"><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p[11]},${p[12]}" target="_blank" rel="noopener">Street View ↗</a></div>`;
+  wireBack(); $('#panel').scrollTop = 0;
 }
 
-function search(v) {
-  v = v.trim().toLowerCase(); if (!v) return;
-  const town = META.towns.find(t => t.name.toLowerCase() === v);
-  let pts = [];
-  if (town) pts = FLATS.b.filter(b => FLATS.towns[b[3]] === town.name).map(b => [b[2], b[1]]);
-  else { const [ul, tn] = v.split(',').map(s => s.trim()); pts = FLATS.b.filter(b => b[4].toLowerCase() === ul && (!tn || FLATS.towns[b[3]].toLowerCase() === tn)).map(b => [b[2], b[1]]); }
-  if (!pts.length) { $('#panel').innerHTML = '<p class="hint">Nie znaleziono. Wpisz nazwę miejscowości albo ulicę, np. „Kminkowa, Plewiska”.</p>'; return; }
+// ---------- wyszukiwarka z podpowiedziami ----------
+function buildIndex() {
+  const idx = [], streets = new Map();
+  for (const t of META.towns) if (t.nAll || t.nH || t.nD) idx.push({ty: 0, label: t.name, sub: t.med12 ? zl(t.med12) + ' zł/m²' : '', key: norm(t.name), town: t.name});
+  for (const b of FLATS.b) {
+    if (!b[4]) continue; const town = FLATS.towns[b[3]], k = town + '|' + norm(b[4]);
+    let s = streets.get(k); if (!s) { s = {ty: 1, label: 'ul. ' + b[4], sub: town, key: norm(b[4] + ' ' + town), town, street: norm(b[4]), n: 0}; streets.set(k, s); }
+    else if (s.label === s.label.toUpperCase() && b[4] !== b[4].toUpperCase()) s.label = 'ul. ' + b[4];
+    s.n += b[6].length;
+    idx.push({ty: 2, label: b[4] + ' ' + b[5], sub: town, key: norm(b[4] + ' ' + b[5] + ' ' + town), bid: b[0], n: b[6].length});
+  }
+  for (const s of streets.values()) idx.push(s);
+  return idx;
+}
+const TYL = ['miejscowość', 'ulica', 'budynek'];
+function suggest(q) {
+  const qn = norm(q); if (!qn) return [];
+  const toks = qn.split(' ');
+  const res = [];
+  for (const it of IDX) {
+    const words = it.key.split(' ');
+    if (!toks.every(t => words.some(w => w.startsWith(t)) || (t.length > 3 && it.key.includes(t)))) continue;
+    const score = it.ty * 10 + (it.key.startsWith(qn) ? 0 : 5) - Math.min(4, Math.log10((it.n || 1) + 1)) + it.key.length / 100;
+    res.push([score, it]);
+  }
+  return res.sort((a, b) => a[0] - b[0]).slice(0, 8).map(r => r[1]);
+}
+let acItems = [], acSel = -1;
+function renderAc() {
+  const ul = $('#ac'), q = $('#q').value.trim();
+  if (!q) { ul.hidden = true; $('#q').setAttribute('aria-expanded', 'false'); return; }
+  ul.innerHTML = acItems.length ? acItems.map((it, i) => `<li role="option" id="ac${i}" aria-selected="${i === acSel}" data-i="${i}"><span class="ty">${TYL[it.ty]}</span><span>${esc(it.label)}</span><span class="sub">${esc(it.sub || '')}</span></li>`).join('')
+    : '<li class="empty">Nie znaleziono. Spróbuj nazwy ulicy albo miejscowości, np. „Kminkowa”.</li>';
+  ul.hidden = false; $('#q').setAttribute('aria-expanded', 'true');
+  if (acSel >= 0) $('#q').setAttribute('aria-activedescendant', 'ac' + acSel); else $('#q').removeAttribute('aria-activedescendant');
+  ul.querySelectorAll('li[data-i]').forEach(li => li.onmousedown = e => { e.preventDefault(); pick(acItems[+li.dataset.i]); });
+}
+function fitPts(pts) {
+  if (!pts.length) return;
   const bb = pts.reduce((a, p) => [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.max(a[2], p[0]), Math.max(a[3], p[1])], [180, 90, -180, -90]);
-  map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: 40, maxZoom: 16});
+  map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: mobile() ? {top: 30, bottom: 170, left: 30, right: 30} : 50, maxZoom: 16});
+}
+function pick(it) {
+  $('#ac').hidden = true; $('#q').setAttribute('aria-expanded', 'false'); $('#q').blur();
+  $('#q').value = it.ty === 0 ? it.label : it.label + ', ' + it.sub;
+  if (state.kind !== 'flat' && it.ty) { state.kind = 'flat'; document.querySelectorAll('#segKind button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === 'flat')); redraw(); }
+  if (it.ty === 2) { openId(it.bid, true); return; }
+  const pts = FLATS.b.filter(b => FLATS.towns[b[3]] === it.town && (it.ty === 0 || norm(b[4]) === it.street)).map(b => [b[2], b[1]]);
+  if (it.ty === 0) history.replaceState(null, '', '#m=' + slug(it.town));
+  sheet(mobile() ? 'peek' : null); mode = 'list';
+  fitPts(pts);
+}
+function search(name) { const t = META.towns.find(t => t.name === name); if (t) pick({ty: 0, label: t.name, town: t.name}); }
+
+// ---------- panel dolny (telefon) ----------
+function sheet(s) { if (!s) return; $('#sheet').dataset.s = s; }
+function sheetDrag() {
+  const el = $('#sheet'), g = $('#grab'), order = ['peek', 'half', 'full'];
+  let y0 = null, t0 = 0, moved = false;
+  const start = e => { if (!mobile()) return; y0 = e.clientY; t0 = el.getBoundingClientRect().top - el.parentNode.getBoundingClientRect().top; moved = false; el.classList.add('drag'); };
+  const move = e => { if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 4) moved = true; const H = el.parentNode.clientHeight; el.style.transform = `translateY(${Math.min(H - 70, Math.max(0, t0 + dy))}px)`; };
+  const end = e => { if (y0 == null) return; el.classList.remove('drag'); const H = el.parentNode.clientHeight, top = t0 + (e.clientY - y0); el.style.transform = ''; y0 = null;
+    if (!moved) { const i = order.indexOf(el.dataset.s); sheet(order[(i + 1) % 3]); return; }
+    const snaps = {full: 0, half: H * 0.45, peek: H - 128}; sheet(Object.entries(snaps).sort((a, b) => Math.abs(a[1] - top) - Math.abs(b[1] - top))[0][0]); };
+  g.addEventListener('pointerdown', e => { g.setPointerCapture(e.pointerId); start(e); });
+  g.addEventListener('pointermove', move); g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  // przeciąganie za nagłówek panelu, gdy treść jest na górze
+  const p = $('#panel');
+  p.addEventListener('pointerdown', e => { if (mobile() && e.pointerType !== 'mouse' && (el.dataset.s === 'peek' || p.scrollTop <= 0) && !e.target.closest('a,button,li,select')) { p.setPointerCapture(e.pointerId); start(e); } });
+  p.addEventListener('pointermove', e => { if (y0 != null) move(e); });
+  p.addEventListener('pointerup', e => { if (y0 != null) { if (!moved) { el.classList.remove('drag'); y0 = null; el.style.transform = ''; if (el.dataset.s === 'peek') sheet('half'); } else end(e); } });
+  p.addEventListener('pointercancel', end);
 }
 
 function route() {
   const h = location.hash.slice(1);
-  if (h.startsWith('b=')) { const b = FLATS.b.find(x => x[0] === h.slice(2)); if (b) { map.jumpTo({center: [b[2], b[1]], zoom: 17}); showFlat(b[0]); } }
+  if (h.startsWith('b=')) { const b = FLATS.b.find(x => x[0] === h.slice(2)); if (b) { map.jumpTo({center: [b[2], b[1]], zoom: 16}); openId(b[0], true); } }
   else if (h.startsWith('m=')) { const t = META.towns.find(t => t.slug === h.slice(2)); if (t) search(t.name); }
 }
 
 Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.json').then(r => r.json())]).then(([meta, flats]) => {
   META = meta; FLATS = flats; lastDate = meta.overall.last;
-  kpis(); intro(); legend();
-  const opts = new Set(META.towns.map(t => t.name));
-  for (const b of FLATS.b) if (b[4]) opts.add(b[4] + ', ' + FLATS.towns[b[3]]);
-  $('#ql').innerHTML = [...opts].slice(0, 6000).map(o => `<option value="${esc(o)}">`).join('');
-  map = new maplibregl.Map({container: 'map', style: 'https://tiles.openfreemap.org/styles/positron', center: [16.93, 52.41], zoom: 10.3, attributionControl: {compact: true}});
+  headline(); legend(); chips(); sheetDrag();
+  IDX = buildIndex();
+  CUR = features();
+  map = new maplibregl.Map({container: 'map', style: 'https://tiles.openfreemap.org/styles/positron', center: [16.93, 52.41], zoom: mobile() ? 9.6 : 10.3, attributionControl: {compact: true}});
   map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-left');
+  map.addControl(new maplibregl.GeolocateControl({positionOptions: {enableHighAccuracy: true}, fitBoundsOptions: {maxZoom: 15}}), 'top-left');
   let fell = false;
   map.on('error', () => { if (!fell && !map.isStyleLoaded()) { fell = true; map.setStyle({version: 8, sources: {}, layers: [{id: 'bg', type: 'background', paint: {'background-color': '#efe9e1'}}]}); } });
   map.on('load', () => {
-    map.addSource('pts', {type: 'geojson', data: features()});
+    map.addSource('pts', {type: 'geojson', data: CUR});
+    map.addSource('ring', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+    map.addLayer({id: 'ring-f', type: 'fill', source: 'ring', paint: {'fill-color': CORAL, 'fill-opacity': 0.06}});
+    map.addLayer({id: 'ring-l', type: 'line', source: 'ring', paint: {'line-color': CORAL, 'line-width': 2, 'line-dasharray': [2, 1.5]}});
+    const radP = d => ['interpolate', ['linear'], ['zoom'], 9, ['+', ['*', ['get', 'r'], 0.35], d], 13, ['+', ['*', ['get', 'r'], 0.7], d], 16, ['+', ['get', 'r'], d]], rad = radP(0);
     map.addLayer({id: 'pts', type: 'circle', source: 'pts', paint: {
-      'circle-color': ['get', 'c'], 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, ['*', ['get', 'r'], 0.35], 13, ['*', ['get', 'r'], 0.7], 16, ['get', 'r']],
+      'circle-color': ['get', 'c'], 'circle-radius': rad,
       'circle-stroke-color': '#1b1a19', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 0, 14, 0.8], 'circle-opacity': 0.9}});
+    map.addLayer({id: 'hov', type: 'circle', source: 'pts', filter: ['==', ['get', 'id'], ''], paint: {'circle-color': 'rgba(0,0,0,0)', 'circle-radius': radP(5), 'circle-stroke-color': INK, 'circle-stroke-width': 2.5}});
+    map.addLayer({id: 'sel', type: 'circle', source: 'pts', filter: ['==', ['get', 'id'], ''], paint: {'circle-color': 'rgba(0,0,0,0)', 'circle-radius': radP(6), 'circle-stroke-color': CORAL, 'circle-stroke-width': 3.5}});
     const pop = new maplibregl.Popup({closeButton: false, closeOnClick: false, offset: 8});
-    map.on('mouseenter', 'pts', e => { map.getCanvas().style.cursor = 'pointer'; const p = e.features[0].properties; pop.setLngLat(e.lngLat).setHTML(`<b>${esc(p.t)}</b>${p.m ? '<br>' + zl(p.m) + ' zł/m² · ' + p.n + ' sprzedaży' : ''}`).addTo(map); });
+    map.on('mouseenter', 'pts', e => { if (matchMedia('(hover: none)').matches) return; map.getCanvas().style.cursor = 'pointer'; const p = e.features[0].properties;
+      pop.setLngLat(e.lngLat).setHTML(`<b>${esc(p.t)}</b>${p.m ? '<br>' + (state.kind === 'house' ? zlk(p.m) : zl(p.m) + ' zł/m²') + (state.kind === 'flat' ? ' · ' + p.n + ' sprzedaży' : '') : ''}`).addTo(map); });
     map.on('mouseleave', 'pts', () => { map.getCanvas().style.cursor = ''; pop.remove(); });
-    map.on('click', 'pts', e => { const id = e.features[0].properties.id; if (id[0] === 'b') { history.replaceState(null, '', '#b=' + id); showFlat(id); } else if (id[0] === 'h') showHouse(+id.slice(1)); else showPlot(+id.slice(1)); if (innerWidth < 900) $('#panel').scrollIntoView({behavior: 'smooth'}); });
+    map.on('click', 'pts', e => openId(e.features[0].properties.id, mobile()));
+    let tm; map.on('moveend', () => { clearTimeout(tm); tm = setTimeout(() => { if (mode === 'list') listView(); }, 150); });
+    ready = true; listView();
     route();
   });
   document.querySelectorAll('#segKind button').forEach(b => b.addEventListener('click', () => {
-    state.kind = b.dataset.v; document.querySelectorAll('#segKind button').forEach(x => x.setAttribute('aria-pressed', x === b)); redraw(); intro(); }));
-  $('#selTime').addEventListener('change', e => { state.time = e.target.value; redraw(); });
-  $('#selMkt').addEventListener('change', e => { state.mkt = e.target.value; redraw(); });
-  $('#q').addEventListener('change', e => search(e.target.value));
+    state.kind = b.dataset.v; document.querySelectorAll('#segKind button').forEach(x => x.setAttribute('aria-pressed', x === b)); mode = 'list'; history.replaceState(null, '', location.pathname); redraw(); }));
+  $('#selTime').addEventListener('change', e => { state.time = e.target.value; syncControls(); mode === 'card' && selId?.[0] === 'b' ? (redraw(), showFlat(selId)) : redraw(); });
+  $('#selMkt').addEventListener('change', e => { state.mkt = e.target.value; syncControls(); mode === 'card' && selId?.[0] === 'b' ? (redraw(), showFlat(selId)) : redraw(); });
+  // filtry w panelu (telefon)
+  const dlg = $('#fdlg'), cnt = () => { const n = features({kind: state.kind, time: $('#selTime2').value, mkt: $('#selMkt2').value}).features.length; $('#fgo').textContent = `Pokaż ${zl(n)} ${state.kind === 'flat' ? 'budynków' : 'sprzedaży'}`; };
+  $('#fbtn').onclick = async () => { await loadKind(state.kind); syncControls(); cnt(); dlg.showModal(); };
+  $('#selTime2').onchange = cnt; $('#selMkt2').onchange = cnt;
+  $('#fgo').onclick = () => { state.time = $('#selTime2').value; state.mkt = $('#selMkt2').value; syncControls(); dlg.close(); mode = 'list'; redraw(); };
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  // wyszukiwarka
+  const q = $('#q');
+  q.addEventListener('input', () => { acItems = suggest(q.value); acSel = acItems.length ? 0 : -1; renderAc(); });
+  q.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!acItems.length) return; e.preventDefault(); acSel = (acSel + (e.key === 'ArrowDown' ? 1 : -1) + acItems.length) % acItems.length; renderAc(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (acItems[acSel]) pick(acItems[acSel]); }
+    else if (e.key === 'Escape') { $('#ac').hidden = true; q.setAttribute('aria-expanded', 'false'); }
+  });
+  q.addEventListener('blur', () => setTimeout(() => { $('#ac').hidden = true; q.setAttribute('aria-expanded', 'false'); }, 120));
+  q.addEventListener('focus', () => { if (q.value.trim()) { acItems = suggest(q.value); renderAc(); } });
+  addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== q && !e.target.closest('input,select,textarea')) { e.preventDefault(); q.focus(); } });
   addEventListener('hashchange', route);
-}).catch(() => { $('#panel').innerHTML = '<p class="hint">Nie udało się wczytać danych. Odśwież stronę.</p>'; });
+}).catch(err => { console.error(err); $('#panel').innerHTML = '<p class="hint">Nie udało się wczytać danych. Odśwież stronę.</p>'; });
 }
