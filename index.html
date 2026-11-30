@@ -29,6 +29,8 @@ body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
 .seg{display:inline-flex;border:1px solid var(--ink);border-radius:999px;overflow:hidden;flex:none}
 .seg button{border:0;background:transparent;color:var(--ink);font:600 14.5px Archivo,sans-serif;padding:0 15px;min-height:44px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--brand);color:var(--paper)}
+.seg button[aria-pressed=true]::before{content:"✓ ";font-weight:800}
+.seg button+button{border-left:1px solid var(--line)}
 select{font:15px Archivo,sans-serif;min-height:44px;border:1px solid var(--ink);border-radius:10px;background:var(--paper);color:var(--ink);padding:0 10px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chipx{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 6px 0 12px;border-radius:999px;background:color-mix(in srgb,var(--coral) 16%,var(--paper));border:1px solid color-mix(in srgb,var(--coral) 55%,transparent);font:14px Archivo,sans-serif;color:var(--ink)}

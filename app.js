@@ -24,7 +24,7 @@ const dist = (la1, lo1, la2, lo2) => { const dx = (lo2 - lo1) * Math.cos(la1 * M
 const DEF = {time: '24', mkt: ''};
 
 let META, FLATS, HOUSES, PLOTS, FLIPS, map, CUR = {type: 'FeatureCollection', features: []};
-let state = {kind: 'flat', time: '24', mkt: ''}, mode = 'list', selId = null, radius = 500, IDX = null;
+let state = {kinds: new Set(['flat']), time: '24', mkt: ''}, mode = 'list', selId = null, radius = 500, IDX = null;
 const chunkCache = {};
 let lastDate = '2026-12-01', ready = false;
 const cutoffFor = t => { if (t === 'all') return '0000'; const d = new Date(lastDate); d.setMonth(d.getMonth() - (+t)); return d.toISOString().slice(0, 7); };
@@ -58,27 +58,43 @@ async function loadKind(k) {
   if (k === 'plot' && !PLOTS) PLOTS = await (await fetch('/data/plots.json')).json();
 }
 
+const KN = {flat: 'Mieszkania', house: 'Domy', plot: 'Działki'};
+const ORDER = ['flat', 'house', 'plot'];
+const kinds = (st = state) => ORDER.filter(k => st.kinds.has(k));
+const fmtV = (k, v) => v ? (k === 'house' ? zlk(v) : zl(v) + ' zł/m²') : '–';
+
 function features(st = state) {
-  const c = cutoffFor(st.time), k = st.kind, out = [];
-  if (k === 'flat') { const s0 = state; state = st; for (const b of FLATS.b) { const f = flatFeature(b); if (f) out.push(f); } state = s0; }
-  else if (k === 'house') {
-    HOUSES.forEach((h, i) => { if (h[0].slice(0, 7) < c || (st.mkt && h[5] !== st.mkt)) return;
-      out.push({type: 'Feature', geometry: {type: 'Point', coordinates: [h[12], h[11]]}, properties: {id: 'h' + i, c: h[7] || !h[14] ? GREY : colorFor(h[1], 'house'), r: 6, m: h[1], n: 1, d: h[0], t: (h[9] ? h[9] + ' ' + h[10] : 'dom') + ', ' + h[8]}}); });
-  } else {
-    PLOTS.forEach((p, i) => { if (p[0].slice(0, 7) < c || (st.mkt && p[5] !== st.mkt)) return;
-      const typ = p[14];
-      out.push({type: 'Feature', geometry: {type: 'Point', coordinates: [p[12], p[11]]}, properties: {id: 'p' + i, c: typ ? colorFor(p[13], 'plot') : GREY, r: typ ? 6 : 3.5, m: typ ? p[13] : 0, n: 1, d: p[0], t: 'dz. ' + (p[10] || '').split(',')[0] + ', ' + p[8]}}); });
+  const c = cutoffFor(st.time), out = [];
+  for (const k of kinds(st)) {
+    if (k === 'flat') { const s0 = state; state = st; for (const b of FLATS.b) { const f = flatFeature(b); if (f) { f.properties.k = 'flat'; out.push(f); } } state = s0; }
+    else if (k === 'house') {
+      HOUSES.forEach((h, i) => { if (h[0].slice(0, 7) < c || (st.mkt && h[5] !== st.mkt)) return;
+        out.push({type: 'Feature', geometry: {type: 'Point', coordinates: [h[12], h[11]]}, properties: {k, id: 'h' + i, c: h[7] || !h[14] ? GREY : colorFor(h[1], 'house'), r: 6.5, m: h[1], n: 1, d: h[0], t: (h[9] ? h[9] + ' ' + h[10] : 'dom') + ', ' + h[8]}}); });
+    } else {
+      PLOTS.forEach((p, i) => { if (p[0].slice(0, 7) < c || (st.mkt && p[5] !== st.mkt)) return;
+        const typ = p[14];
+        out.push({type: 'Feature', geometry: {type: 'Point', coordinates: [p[12], p[11]]}, properties: {k, id: 'p' + i, c: typ ? colorFor(p[13], 'plot') : GREY, r: typ ? 6 : 4, m: typ ? p[13] : 0, n: 1, d: p[0], t: 'dz. ' + (p[10] || '').split(',')[0] + ', ' + p[8]}}); });
+    }
   }
   return {type: 'FeatureCollection', features: out};
 }
 
+const MARK = {flat: `<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="#b5b48c" stroke="#1b1a19" stroke-width="1.2"/></svg>`,
+  house: `<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="#b5b48c" stroke="#1b1a19" stroke-width=".6"/><circle cx="7" cy="7" r="5" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="7" cy="7" r="6.4" fill="none" stroke="#1b1a19" stroke-width=".6"/></svg>`,
+  plot: `<svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5" fill="none" stroke="#b5b48c" stroke-width="2.6"/></svg>`};
 function legend() {
-  const k = state.kind, el = $('#legend'), min = el.classList.contains('min') || (!el.dataset.init && mobile());
+  const ks = kinds(), el = $('#legend'), min = el.classList.contains('min') || (!el.dataset.init && mobile());
   el.dataset.init = 1;
-  el.innerHTML = `<div class="t"><span>${min ? 'Legenda' : k === 'flat' ? 'Mediana zł/m² w budynku' : k === 'house' ? 'Cena domu z działką' : 'Cena działki za m²'}</span><button type="button" id="lgt">${min ? 'pokaż' : 'ukryj'}</button></div><div class="body">` +
-    STEPS[k].map((s, i) => `<span><i style="background:${RAMP[i]}"></i>${esc(s[1])}</span>`).join('') +
-    `<span><i style="background:${GREY}"></i>${k === 'flat' ? 'brak typowej ceny' : k === 'plot' ? 'droga, udział, nietypowa' : 'udział, nietypowa'}</span>` +
-    (k === 'flat' ? '<span class="foot">Większa kropka = więcej sprzedaży</span>' : '') + '</div>';
+  const one = ks.length === 1, k0 = ks[0];
+  const title = min ? 'Legenda' : one ? (k0 === 'flat' ? 'Mediana zł/m² w budynku' : k0 === 'house' ? 'Cena domu z działką' : 'Cena działki za m²') : 'Kolor: od najtańszych do najdroższych';
+  let body;
+  if (one) body = STEPS[k0].map((s, i) => `<span><i style="background:${RAMP[i]}"></i>${esc(s[1])}</span>`).join('');
+  else body = `<span style="gap:2px">${RAMP.map(c => `<i style="background:${c};border-radius:2px;width:22px;height:9px"></i>`).join('')}</span>` +
+    ks.map(k => `<span class="foot" style="margin:0">${KN[k]}: ${esc(STEPS[k][0][1])} … ${esc(STEPS[k][5][1])}</span>`).join('') +
+    ks.map(k => `<span style="margin-top:2px">${MARK[k]}${KN[k]}</span>`).join('');
+  el.innerHTML = `<div class="t"><span>${title}</span><button type="button" id="lgt">${min ? 'pokaż' : 'ukryj'}</button></div><div class="body">` + body +
+    `<span><i style="background:${GREY}"></i>brak typowej ceny${ks.includes('plot') ? ', drogi, udziały' : ''}</span>` +
+    (ks.includes('flat') ? '<span class="foot">Większe kółko mieszkań = więcej sprzedaży</span>' : '') + '</div>';
   el.classList.toggle('min', min);
   $('#lgt').onclick = () => { el.classList.toggle('min'); legend(); };
 }
@@ -92,11 +108,12 @@ function chips() {
   $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { state[b.dataset.k] = DEF[b.dataset.k]; syncControls(); redraw(); });
 }
 function syncControls() { $('#selTime').value = state.time; $('#selMkt').value = state.mkt; $('#selTime2').value = state.time; $('#selMkt2').value = state.mkt; }
+function syncKinds() { document.querySelectorAll('#segKind button').forEach(x => x.setAttribute('aria-pressed', state.kinds.has(x.dataset.v))); }
 
 async function redraw() {
-  await loadKind(state.kind);
+  for (const k of kinds()) await loadKind(k);
   CUR = features();
-  map.getSource('pts')?.setData(CUR);
+  map?.getSource('pts')?.setData(CUR);
   legend(); chips();
   if (mode === 'list') listView();
 }
@@ -110,26 +127,30 @@ function inView() {
 function listView() {
   mode = 'list'; selId = null; setSel(null); setRing(null);
   if (!ready) return;
-  const v = inView(), k = state.kind;
-  let head = '', items = '';
-  if (k === 'flat') {
-    const c = cutoff(), ppm = [];
-    const ids = new Set(v.map(f => f.properties.id));
-    for (const b of FLATS.b) if (ids.has(b[0])) for (const t of b[6]) if (t[0] >= c && t[1] && (!state.mkt || t[2] === state.mkt)) ppm.push(t[1]);
-    const m = median(ppm);
-    head = `<div class="pmeta">W widocznym obszarze · ${periodLabel(state.time)}</div><div class="big">${m ? zl(m) + ' zł/m²' : 'brak sprzedaży'}</div>${conf(ppm.length)}`;
-    items = v.sort((a, b) => b.properties.n - a.properties.n).slice(0, 60).map(f => { const p = f.properties, [s, ...r] = p.t.split(', ');
-      return `<li tabindex="0" data-id="${p.id}"><i style="background:${p.c}"></i><span class="a">${esc(s)}<small>${esc(r.join(', '))}</small></span><span class="v">${p.m ? zl(p.m) + ' zł/m²' : '–'}<small>${p.n} sprzedaży</small></span></li>`; }).join('');
-    head += `<h3>Budynki w widoku (${v.length}${v.length > 60 ? ', pokazuję 60 z największą liczbą sprzedaży' : ''})</h3>`;
-  } else {
-    const vals = v.map(f => f.properties.m).filter(Boolean), m = median(vals);
-    head = `<div class="pmeta">W widocznym obszarze · ${periodLabel(state.time)}</div><div class="big">${m ? (k === 'house' ? zlk(m) : zl(m) + ' zł/m²') : 'brak sprzedaży'}</div>${conf(vals.length)}
-      <div class="pmeta">${k === 'house' ? 'mediana ceny domu z działką' : 'mediana ceny ziemi za m², bez dróg i udziałów'}</div>`;
-    items = v.sort((a, b) => (b.properties.d > a.properties.d ? 1 : -1)).slice(0, 60).map(f => { const p = f.properties, [s, ...r] = p.t.split(', ');
-      return `<li tabindex="0" data-id="${p.id}"><i style="background:${p.c}"></i><span class="a">${esc(s)}<small>${esc(r.join(', '))} · ${fmtD(p.d)}</small></span><span class="v">${p.m ? (k === 'house' ? zlk(p.m) : zl(p.m) + ' zł/m²') : '–'}</span></li>`; }).join('');
-    head += `<h3>Najnowsze sprzedaże w widoku (${v.length})</h3>`;
+  const v = inView(), ks = kinds(), one = ks.length === 1, lim = one ? 60 : 25;
+  let html = `<div class="pmeta">W widocznym obszarze · ${periodLabel(state.time)}</div>`;
+  for (const k of ks) {
+    const vk = v.filter(f => f.properties.k === k);
+    let m, n;
+    if (k === 'flat') {
+      const c = cutoff(), ppm = [], ids = new Set(vk.map(f => f.properties.id));
+      for (const b of FLATS.b) if (ids.has(b[0])) for (const t of b[6]) if (t[0] >= c && t[1] && (!state.mkt || t[2] === state.mkt)) ppm.push(t[1]);
+      m = median(ppm); n = ppm.length;
+    } else { const vals = vk.map(f => f.properties.m).filter(Boolean); m = median(vals); n = vals.length; }
+    const lbl = k === 'flat' ? 'mediana zł/m² mieszkań' : k === 'house' ? 'mediana ceny domu z działką' : 'mediana ceny ziemi za m², bez dróg i udziałów';
+    html += one ? `<div class="big">${m ? fmtV(k, m) : 'brak sprzedaży'}</div><div class="pmeta">${lbl}</div>${conf(n)}`
+      : `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:8px"><b style="font-size:16px">${KN[k]}</b><b style="font-size:21px;white-space:nowrap">${m ? fmtV(k, m) : '–'}</b></div><div class="pmeta" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>${lbl}</span>${conf(n)}</div>`;
   }
-  $('#panel').innerHTML = head + (items ? `<ul class="bl">${items}</ul>` : '<p class="hint">Przesuń lub oddal mapę, żeby zobaczyć sprzedaże.</p>') +
+  for (const k of ks) {
+    const vk = v.filter(f => f.properties.k === k);
+    if (!vk.length) continue;
+    const items = (k === 'flat' ? vk.sort((a, b) => b.properties.n - a.properties.n) : vk.sort((a, b) => (b.properties.d > a.properties.d ? 1 : -1))).slice(0, lim).map(f => {
+      const p = f.properties, [s0, ...r] = p.t.split(', ');
+      return `<li tabindex="0" data-id="${p.id}"><i style="${k === 'plot' ? `border:3px solid ${p.c};box-sizing:border-box` : `background:${p.c}`}"></i><span class="a">${esc(s0)}<small>${esc(r.join(', '))}${k === 'flat' ? '' : ' · ' + fmtD(p.d)}</small></span><span class="v">${fmtV(k, p.m)}${k === 'flat' ? `<small>${p.n} sprzedaży</small>` : ''}</span></li>`; }).join('');
+    html += `<h3>${k === 'flat' ? `Budynki z mieszkaniami (${vk.length}${vk.length > lim ? `, pokazuję ${lim} z największą liczbą sprzedaży` : ''})` : `${k === 'house' ? 'Domy' : 'Działki'}: najnowsze sprzedaże (${vk.length})`}</h3><ul class="bl">${items}</ul>`;
+  }
+  if (!v.length) html += '<p class="hint">Przesuń lub oddal mapę, żeby zobaczyć sprzedaże.</p>';
+  $('#panel').innerHTML = html +
     `<p class="src">Ceny z Rejestru Cen Nieruchomości (GUGiK), czyli z aktów notarialnych, dane do ${fmtD(META.overall.last)}. Podkład mapy © OpenStreetMap, OpenFreeMap. Metrus nie publikuje danych osobowych. To analiza porównawcza, nie operat szacunkowy. <a href="/o-danych.html">Skąd są dane</a></p>`;
   $('#panel').querySelectorAll('ul.bl li').forEach(li => {
     li.onclick = () => openId(li.dataset.id, true);
@@ -158,7 +179,7 @@ function openId(id, fly) {
   sheet(mobile() ? 'half' : null);
 }
 
-function backBtn() { return `<button class="back" type="button" id="back">← ${state.kind === 'flat' ? 'Lista budynków' : 'Lista sprzedaży'}</button>`; }
+function backBtn() { return `<button class="back" type="button" id="back">← Wróć do listy</button>`; }
 function wireBack() { const b = $('#back'); if (b) b.onclick = () => { history.replaceState(null, '', location.pathname); listView(); sheet(mobile() ? 'peek' : null); }; }
 
 function cmp(rows) {
@@ -328,7 +349,7 @@ function fitPts(pts) {
 function pick(it) {
   $('#ac').hidden = true; $('#q').setAttribute('aria-expanded', 'false'); $('#q').blur();
   $('#q').value = it.ty === 0 ? it.label : it.label + ', ' + it.sub;
-  if (state.kind !== 'flat' && it.ty) { state.kind = 'flat'; document.querySelectorAll('#segKind button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === 'flat')); redraw(); }
+  if (!state.kinds.has('flat') && it.ty) { state.kinds.add('flat'); syncKinds(); redraw(); }
   if (it.ty === 2) { openId(it.bid, true); return; }
   const pts = FLATS.b.filter(b => FLATS.towns[b[3]] === it.town && (it.ty === 0 || norm(b[4]) === it.street)).map(b => [b[2], b[1]]);
   if (it.ty === 0) history.replaceState(null, '', '#m=' + slug(it.town));
@@ -386,13 +407,14 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
     map.addLayer({id: 'ring-l', type: 'line', source: 'ring', paint: {'line-color': CORAL, 'line-width': 2, 'line-dasharray': [2, 1.5]}});
     const radP = d => ['interpolate', ['linear'], ['zoom'], 9, ['+', ['*', ['get', 'r'], 0.35], d], 13, ['+', ['*', ['get', 'r'], 0.7], d], 16, ['+', ['get', 'r'], d]], rad = radP(0);
     map.addLayer({id: 'pts', type: 'circle', source: 'pts', paint: {
-      'circle-color': ['get', 'c'], 'circle-radius': rad,
-      'circle-stroke-color': '#1b1a19', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, 0, 14, 0.8], 'circle-opacity': 0.9}});
+      'circle-color': ['case', ['==', ['get', 'k'], 'plot'], 'rgba(0,0,0,0)', ['get', 'c']], 'circle-radius': rad,
+      'circle-stroke-color': ['match', ['get', 'k'], 'house', '#ffffff', 'plot', ['get', 'c'], '#1b1a19'],
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'k'], 'house', 1.2, 'plot', 2, 0], 14, ['match', ['get', 'k'], 'house', 2.2, 'plot', 3, 0.8]], 'circle-opacity': 0.92}});
     map.addLayer({id: 'hov', type: 'circle', source: 'pts', filter: ['==', ['get', 'id'], ''], paint: {'circle-color': 'rgba(0,0,0,0)', 'circle-radius': radP(5), 'circle-stroke-color': INK, 'circle-stroke-width': 2.5}});
     map.addLayer({id: 'sel', type: 'circle', source: 'pts', filter: ['==', ['get', 'id'], ''], paint: {'circle-color': 'rgba(0,0,0,0)', 'circle-radius': radP(6), 'circle-stroke-color': CORAL, 'circle-stroke-width': 3.5}});
     const pop = new maplibregl.Popup({closeButton: false, closeOnClick: false, offset: 8});
     map.on('mouseenter', 'pts', e => { if (matchMedia('(hover: none)').matches) return; map.getCanvas().style.cursor = 'pointer'; const p = e.features[0].properties;
-      pop.setLngLat(e.lngLat).setHTML(`<b>${esc(p.t)}</b>${p.m ? '<br>' + (state.kind === 'house' ? zlk(p.m) : zl(p.m) + ' zł/m²') + (state.kind === 'flat' ? ' · ' + p.n + ' sprzedaży' : '') : ''}`).addTo(map); });
+      pop.setLngLat(e.lngLat).setHTML(`<b>${esc(p.t)}</b>${p.m ? '<br>' + fmtV(p.k, p.m) + (p.k === 'flat' ? ' · ' + p.n + ' sprzedaży' : '') : ''}`).addTo(map); });
     map.on('mouseleave', 'pts', () => { map.getCanvas().style.cursor = ''; pop.remove(); });
     map.on('click', 'pts', e => openId(e.features[0].properties.id, mobile()));
     let tm; map.on('moveend', () => { clearTimeout(tm); tm = setTimeout(() => { if (mode === 'list') listView(); }, 150); });
@@ -400,12 +422,13 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
     route();
   });
   document.querySelectorAll('#segKind button').forEach(b => b.addEventListener('click', () => {
-    state.kind = b.dataset.v; document.querySelectorAll('#segKind button').forEach(x => x.setAttribute('aria-pressed', x === b)); mode = 'list'; history.replaceState(null, '', location.pathname); redraw(); }));
+    const k = b.dataset.v; if (state.kinds.has(k)) { if (state.kinds.size > 1) state.kinds.delete(k); } else state.kinds.add(k);
+    syncKinds(); mode = 'list'; history.replaceState(null, '', location.pathname); redraw(); }));
   $('#selTime').addEventListener('change', e => { state.time = e.target.value; syncControls(); mode === 'card' && selId?.[0] === 'b' ? (redraw(), showFlat(selId)) : redraw(); });
   $('#selMkt').addEventListener('change', e => { state.mkt = e.target.value; syncControls(); mode === 'card' && selId?.[0] === 'b' ? (redraw(), showFlat(selId)) : redraw(); });
   // filtry w panelu (telefon)
-  const dlg = $('#fdlg'), cnt = () => { const n = features({kind: state.kind, time: $('#selTime2').value, mkt: $('#selMkt2').value}).features.length; $('#fgo').textContent = `Pokaż ${zl(n)} ${state.kind === 'flat' ? 'budynków' : 'sprzedaży'}`; };
-  $('#fbtn').onclick = async () => { await loadKind(state.kind); syncControls(); cnt(); dlg.showModal(); };
+  const dlg = $('#fdlg'), cnt = () => { const n = features({kinds: state.kinds, time: $('#selTime2').value, mkt: $('#selMkt2').value}).features.length; $('#fgo').textContent = `Pokaż ${zl(n)} ${state.kinds.size === 1 && state.kinds.has('flat') ? 'budynków' : 'punktów na mapie'}`; };
+  $('#fbtn').onclick = async () => { for (const k of kinds()) await loadKind(k); syncControls(); cnt(); dlg.showModal(); };
   $('#selTime2').onchange = cnt; $('#selMkt2').onchange = cnt;
   $('#fgo').onclick = () => { state.time = $('#selTime2').value; state.mkt = $('#selMkt2').value; syncControls(); dlg.close(); mode = 'list'; redraw(); };
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
