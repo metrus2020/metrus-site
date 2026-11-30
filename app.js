@@ -5,6 +5,7 @@ const zl = n => n == null ? '–' : Math.round(n).toLocaleString('pl-PL').replac
 const zlk = n => n == null ? '–' : n >= 1e6 ? (n / 1e6).toLocaleString('pl-PL', {maximumFractionDigits: 2}) + ' mln zł' : zl(n) + ' zł';
 const pct = x => (x > 0 ? '+' : '') + x.toFixed(1).replace('.', ',') + '%';
 const median = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const pok = n => { n = Math.round(n); const d = n % 10, h = n % 100; return n + (n === 1 ? ' pokój' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? ' pokoje' : ' pokoi'); };
 const fmtD = d => d ? d.split('-').reverse().join('.') : '–';
 const slug = s => s.replace(/ł/g, 'l').replace(/Ł/g, 'L').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const norm = s => String(s).replace(/ł/g, 'l').replace(/Ł/g, 'l').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -217,7 +218,7 @@ async function showFlat(bid, fly) {
     if (!t[8]) notes.push(t[10] ? 'sprzedaż udziału ' + t[10] : t[6] === 'G' || t[6] === 'S' ? 'sprzedaż przez ' + PARTY[t[6]] : 'nietypowa, pominięta w medianie');
     if (t[9]) notes.push('cała umowa ' + zl(t[9]) + ' zł (np. z miejscem postojowym)');
     return `<tr style="${t[8] ? '' : 'opacity:.55'}"><td>${fmtD(t[0])}<span class="note"><span class="chip ${t[5]}">${MKT[t[5]] || ''}</span>${t[11] ? ' <span class="chip F">odsprzedaż</span>' : ''}</span></td>
-      <td class="n">${String(t[2]).replace('.', ',')} m²<span class="note">${t[3] ? 'piętro ' + esc(t[3]) : ''}${t[4] ? ' · ' + t[4] + ' izby' : ''}</span></td>
+      <td class="n">${String(t[2]).replace('.', ',')} m²<span class="note">${t[3] ? 'piętro ' + esc(t[3]) : ''}${t[4] ? ' · ' + pok(t[4]) : ''}</span></td>
       <td class="n">${zlk(t[1])}<span class="note">${t[7] ? zl(t[7]) + ' zł/m²' : ''}</span>${notes.length ? `<span class="note" style="text-align:left;white-space:normal">${esc(notes.join('; '))}</span>` : ''}</td></tr>`;
   }).join('');
   const sv = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${b[1]},${b[2]}`;
@@ -234,6 +235,7 @@ async function showFlat(bid, fly) {
    ${flips.length ? `<h3>Odsprzedaże w tym budynku</h3><table><tbody>${flips.map(f => `<tr><td>${String(f[3]).replace('.', ',')} m²<span class="note">kupno ${fmtD(f[4])} · ${zlk(f[5])}</span></td><td class="n"><b>${pct(f[10])}</b><span class="note">sprzedaż ${fmtD(f[7])} · ${zlk(f[8])}, po ${String(f[9]).replace('.', ',')} mies.</span></td></tr>`).join('')}</tbody></table><p class="note">Zmiana ceny tego samego lokalu. Nie uwzględnia kosztów remontu.</p>` : ''}
    <h3>Wszystkie sprzedaże (${tx.length})</h3>
    <table><thead><tr><th>Data</th><th class="n">Metraż</th><th class="n">Cena</th></tr></thead><tbody>${rows}</tbody></table>
+   <p class="note">Liczba pokoi według rejestru (tzw. izby), w niektórych aktach wliczona jest kuchnia.</p>
    <div class="links">${b[4] ? `<a href="/m/${slug(town)}/${slug(b[4])}/">Ulica ${esc(b[4])} →</a>` : ''}<a href="${sv}" target="_blank" rel="noopener">Street View ↗</a></div>`;
   wireBack();
   $('#panel').querySelectorAll('.rad button').forEach(x => x.onclick = () => { radius = +x.dataset.r; showFlat(bid); });
