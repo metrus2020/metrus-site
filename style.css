@@ -2,13 +2,16 @@
    Ton: rzeczowy doradca kupującego. Kolory: ciepłe tło, granat, turkus = taniej, bordo = drożej. */
 :root{color-scheme:light dark;
 --bg:light-dark(#fbf6f1,#16130f);--paper:light-dark(#ffffff,#201b16);--ink:light-dark(#1b1a19,#f1ebe4);--mute:light-dark(#5f5852,#b8ada3);
---line:light-dark(#e8ddd2,#3a322b);--teal:light-dark(#0d7680,#43b6bf);--claret:light-dark(#990f3d,#e3587f);--brand:light-dark(#1f3a5f,#8fb4e6)}
+--line:light-dark(#e8ddd2,#3a322b);--teal:light-dark(#0d7680,#43b6bf);--claret:light-dark(#990f3d,#e3587f);--brand:light-dark(#16213e,#e9edf6);--coral:light-dark(#ff6b4a,#ff7d5f)}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Franklin",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Archivo",system-ui,sans-serif;overflow-x:clip}
 a{color:var(--teal)}
 .top{display:flex;align-items:center;gap:14px;padding:12px max(4vw,14px);border-bottom:1px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:5}
-.logo{font-weight:800;font-size:22px;color:var(--brand);text-decoration:none;letter-spacing:-.5px}
-.logo span{color:var(--claret)}
+.logo{display:inline-flex;align-items:center;gap:7px;color:var(--brand);text-decoration:none}
+.logo .pin{width:26px;height:33px;flex:none}.logo .pin path{fill:var(--brand)}
+.logo .pin text{fill:var(--paper);font:900 17px Archivo,sans-serif}
+.logo .wm{display:inline-flex;flex-direction:column;gap:2px;font-weight:900;font-size:24px;line-height:.95;letter-spacing:-.9px}
+.logo .wm b{color:var(--coral);font-weight:800}.logo .rl{width:100%;height:6px;fill:var(--coral)}
 .top nav{margin-left:auto;display:flex;gap:16px;font-size:15px;flex-wrap:wrap}
 .top nav a{color:var(--ink);text-decoration:none}
 .wrap{max-width:1180px;margin:0 auto;padding:clamp(20px,3vw,40px) max(4vw,14px)}
@@ -17,7 +20,7 @@ h2{font-size:clamp(21px,2.4vw,28px);line-height:1.15;margin:34px 0 10px}
 .lede{max-width:68ch;color:var(--mute);font-size:17px}
 .hint{color:var(--mute);font-size:14px}
 .crumbs{font-size:14px;color:var(--mute);margin:0}
-.btn{display:inline-block;background:var(--brand);color:var(--bg);padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:600}
+.btn{display:inline-block;background:var(--coral);color:#16213e;padding:10px 18px;border-radius:999px;text-decoration:none;font-weight:600}
 table{border-collapse:collapse;width:100%;font-size:15px;background:var(--paper)}
 th{text-align:left;border-bottom:2px solid var(--ink);padding:7px 8px;white-space:nowrap;font-size:14px}
 td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top}
