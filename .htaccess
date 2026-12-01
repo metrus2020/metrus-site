@@ -8,3 +8,8 @@ ExpiresByType application/json "access plus 6 hours"
 ExpiresByType text/css "access plus 1 day"
 ExpiresByType application/javascript "access plus 1 day"
 </IfModule>
+
+AddType application/manifest+json .webmanifest
+<Files "sw.js">
+  Header set Cache-Control "no-cache"
+</Files>

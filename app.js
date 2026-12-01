@@ -128,7 +128,7 @@ function listView() {
   mode = 'list'; selId = null; setSel(null); setRing(null);
   if (!ready) return;
   const v = inView(), ks = kinds(), one = ks.length === 1, lim = one ? 60 : 25;
-  let html = `<div class="pmeta">W widocznym obszarze · ${periodLabel(state.time)}</div>`;
+  let html = installCard() + recentHtml() + `<div class="pmeta" style="margin-top:10px">W widocznym obszarze · ${periodLabel(state.time)}</div>`;
   for (const k of ks) {
     const vk = v.filter(f => f.properties.k === k);
     let m, n;
@@ -152,11 +152,37 @@ function listView() {
   if (!v.length) html += '<p class="hint">Przesuń lub oddal mapę, żeby zobaczyć sprzedaże.</p>';
   $('#panel').innerHTML = html +
     `<p class="src">Ceny z Rejestru Cen Nieruchomości (GUGiK), czyli z aktów notarialnych, dane do ${fmtD(META.overall.last)}. Podkład mapy © OpenStreetMap, OpenFreeMap. Metrus nie publikuje danych osobowych. To analiza porównawcza, nie operat szacunkowy. <a href="/o-danych.html">Skąd są dane</a></p>`;
+  wireInstall(); $('#panel').querySelectorAll('.rec').forEach(x => x.onclick = () => openRecent(x.dataset.id));
   $('#panel').querySelectorAll('ul.bl li').forEach(li => {
     li.onclick = () => openId(li.dataset.id, true);
     li.onkeydown = e => { if (e.key === 'Enter') openId(li.dataset.id, true); };
     li.onmouseenter = () => setHover(li.dataset.id); li.onmouseleave = () => setHover(null);
   });
+}
+
+// ---------- ostatnio oglądane i instalacja aplikacji ----------
+const LS = {get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }};
+function remember(id, t) { const r = (LS.get('metrus.recent') || []).filter(x => x.id !== id); r.unshift({id, t}); LS.set('metrus.recent', r.slice(0, 8)); }
+async function openRecent(id) { const k = id[0] === 'b' ? 'flat' : id[0] === 'h' ? 'house' : 'plot'; if (!state.kinds.has(k)) { state.kinds.add(k); syncKinds(); await redraw(); } await loadKind(k); openId(id, true); }
+let installEvt = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (mode === 'list' && ready) listView(); });
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
+function installCard() {
+  if (standalone() || LS.get('metrus.noinstall') || !mobile() || !(installEvt || isIOS())) return '';
+  return `<div id="inst" style="display:flex;gap:12px;align-items:center;background:color-mix(in srgb,var(--coral) 12%,var(--paper));border:1px solid color-mix(in srgb,var(--coral) 45%,transparent);border-radius:14px;padding:10px 12px;margin:4px 0 12px">
+    <img src="/icons/icon-192.png" width="44" height="44" alt="" style="border-radius:11px;flex:none"><div style="flex:1;font-size:14px;line-height:1.35"><b>Metrus jako aplikacja</b><br>${installEvt ? 'Ikona na ekranie, pełny ekran, działa przy słabym zasięgu.' : 'Stuknij <b>Udostępnij</b> <svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16" style="vertical-align:-2px"><path d="M7 1v9M3.5 4.5 7 1l3.5 3.5M2 7.5h-.5v7.5h11V7.5H12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>, potem <b>„Do ekranu początkowego”</b>.'}</div>
+    ${installEvt ? '<button type="button" id="instgo" style="border:0;border-radius:10px;background:var(--coral);color:#16213e;font:800 14px Archivo,sans-serif;padding:0 14px;min-height:40px;cursor:pointer">Zainstaluj</button>' : ''}
+    <button type="button" id="instx" aria-label="Zamknij" style="border:0;background:none;font-size:20px;width:32px;height:32px;cursor:pointer;color:var(--mute)">×</button></div>`;
+}
+function wireInstall() {
+  const g = $('#instgo'), x = $('#instx');
+  if (g) g.onclick = async () => { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; $('#inst')?.remove(); };
+  if (x) x.onclick = () => { LS.set('metrus.noinstall', 1); $('#inst')?.remove(); };
+}
+function recentHtml() {
+  const r = LS.get('metrus.recent') || []; if (!r.length) return '';
+  return `<h3 style="margin-top:6px">Ostatnio oglądane</h3><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none">${r.map(x => `<button type="button" class="rec" data-id="${esc(x.id)}" style="flex:none;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:999px;padding:0 12px;min-height:36px;font:14px Archivo,sans-serif;cursor:pointer;white-space:nowrap">${esc(x.t)}</button>`).join('')}</div>`;
 }
 
 // ---------- mapa: podświetlenia, okrąg ----------
@@ -258,7 +284,7 @@ async function showFlat(bid, fly) {
    <table><thead><tr><th>Data</th><th class="n">Metraż</th><th class="n">Cena</th></tr></thead><tbody>${rows}</tbody></table>
    <p class="note">Liczba pokoi według rejestru (tzw. izby), w niektórych aktach wliczona jest kuchnia.</p>
    <div class="links">${b[4] ? `<a href="/m/${slug(town)}/${slug(b[4])}/">Ulica ${esc(b[4])} →</a>` : ''}<a href="${sv}" target="_blank" rel="noopener">Street View ↗</a></div>`;
-  wireBack();
+  wireBack(); remember(bid, b[4] ? b[4] + ' ' + b[5] + ', ' + town : 'budynek, ' + town);
   $('#panel').querySelectorAll('.rad button').forEach(x => x.onclick = () => { radius = +x.dataset.r; showFlat(bid); });
   setRing([b[2], b[1]], radius);
   $('#panel').scrollTop = 0;
@@ -285,7 +311,7 @@ function showHouse(i, fly) {
   <h3>Okolica: domy w promieniu 1 km</h3><div class="pmeta">mediana ${nm ? zlk(nm) : '–'} · ${conf(nb.length)}</div>
   <p class="hint">Cena obejmuje budynek razem z gruntem.</p>
   <div class="links"><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${h[11]},${h[12]}" target="_blank" rel="noopener">Street View ↗</a></div>`;
-  wireBack(); $('#panel').scrollTop = 0;
+  wireBack(); remember('h' + i, 'dom ' + (h[9] ? h[9] + ' ' + h[10] : '') + ', ' + h[8]); $('#panel').scrollTop = 0;
 }
 
 function showPlot(i, fly) {
@@ -301,7 +327,7 @@ function showPlot(i, fly) {
   ${p[16] ? `<p class="hint">Uwagi z rejestru: ${esc(p[16])}</p>` : ''}${p[14] ? '' : `<p class="hint">Ta sprzedaż nie pokazuje rynkowej ceny ziemi: ${p[15] ? 'to droga albo udział w drodze dojazdowej.' : p[7] ? 'sprzedano tylko udział.' : 'cena jest nietypowa albo działka bardzo mała.'}</p>`}
   <h3>Okolica: działki w promieniu 1 km</h3><div class="pmeta">mediana ${nm ? zl(nm) + ' zł/m²' : '–'} · ${conf(nb.length)}</div>
   <div class="links"><a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p[11]},${p[12]}" target="_blank" rel="noopener">Street View ↗</a></div>`;
-  wireBack(); $('#panel').scrollTop = 0;
+  wireBack(); remember('p' + i, 'dz. ' + (p[10] || '').split(',')[0] + ', ' + p[8]); $('#panel').scrollTop = 0;
 }
 
 // ---------- wyszukiwarka z podpowiedziami ----------

@@ -1,0 +1,24 @@
+{
+  "name": "Metrus – ceny mieszkań z aktów notarialnych",
+  "short_name": "Metrus",
+  "description": "Za ile naprawdę sprzedają się mieszkania, domy i działki. Ceny transakcyjne na mapie.",
+  "lang": "pl",
+  "start_url": "/?src=app",
+  "scope": "/",
+  "id": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#16213E",
+  "theme_color": "#16213E",
+  "categories": ["business", "finance", "lifestyle"],
+  "icons": [
+    {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+    {"src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ],
+  "shortcuts": [
+    {"name": "Miejscowości", "url": "/m/", "icons": [{"src": "/icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Szybkie odsprzedaże", "url": "/odsprzedaze.html", "icons": [{"src": "/icons/icon-192.png", "sizes": "192x192"}]}
+  ]
+}
