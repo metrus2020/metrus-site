@@ -524,7 +524,7 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
     map.addSource('pts', {type: 'geojson', data: CUR});
     map.addSource('ring', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
     map.addSource('orto', {type: 'raster', tileSize: 256, maxzoom: 19, attribution: 'Ortofotomapa © <a href="https://www.geoportal.gov.pl" target="_blank" rel="noopener">GUGiK</a>',
-      tiles: ['https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/HighResolution?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=Raster&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256']});
+      tiles: ['https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTOFOTOMAPA&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}']});
     map.addLayer({id: 'orto', type: 'raster', source: 'orto', layout: {visibility: 'none'}, paint: {'raster-fade-duration': 150}});
     map.addControl(new SatControl(), 'top-left');
     map.addLayer({id: 'ring-f', type: 'fill', source: 'ring', paint: {'fill-color': CORAL, 'fill-opacity': 0.06}});
