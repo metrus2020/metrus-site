@@ -32,3 +32,6 @@ ul.cols{columns:3 220px;padding-left:1.1em}
 ul.cols li{margin:3px 0}
 footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line);padding:24px max(4vw,14px);margin-top:40px}
 @media(max-width:600px){table{font-size:13px}}
+
+.navapp{font-weight:700;color:var(--brand)}
+@media(max-width:760px){.top nav a.navapp{background:color-mix(in srgb,var(--coral) 14%,var(--paper))}}

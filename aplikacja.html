@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pobierz aplikację – Metrus</title>
+<meta name="description" content="Zainstaluj Metrus na telefonie: ceny mieszkań, wycena, W okolicy i celownik.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Metrus">
+
+<meta name="theme-color" content="#16213E">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=20261201170732">
+</head>
+<body>
+<header class="top"><a class="logo" href="/" aria-label="metrus.pl – strona główna"><svg class="pin" viewBox="0 0 48 60" aria-hidden="true"><path d="M24 1.5C11.6 1.5 1.5 11.4 1.5 23.6 1.5 39.2 24 58.5 24 58.5S46.5 39.2 46.5 23.6C46.5 11.4 36.4 1.5 24 1.5Z"/><text x="24" y="30.5" text-anchor="middle">m²</text></svg><span class="wm"><span>metrus<b>.pl</b></span><svg class="rl" viewBox="0 0 170 11" preserveAspectRatio="none" aria-hidden="true"><rect width="170" height="2.5"/><rect width="2.5" height="11"/><rect x="34" width="1.5" height="6"/><rect x="68" width="1.5" height="6"/><rect x="84" width="2.5" height="11"/><rect x="102" width="1.5" height="6"/><rect x="136" width="1.5" height="6"/><rect x="167.5" width="2.5" height="11"/></svg></span></a>
+<button class="menu" aria-label="Menu" aria-expanded="false" onclick="var t=this.parentNode;t.classList.toggle('open');this.setAttribute('aria-expanded',t.classList.contains('open'))">☰</button>
+<nav><a href="/">Mapa cen</a><a href="/m/">Miejscowości</a><a href="/odsprzedaze.html">Szybkie odsprzedaże</a><a href="/o-danych.html">O danych</a><a href="/aplikacja.html" class="navapp">📲 Pobierz aplikację</a></nav></header>
+<main class="wrap">
+<h1>Metrus na telefonie</h1><p class=lede>Ikona na ekranie, pełny ekran, działa przy słabym zasięgu. Nie trzeba Sklepu Play ani App Store: instalacja trwa kilka sekund i nic nie kosztuje.</p>
+<div id=instbox><button class=btn id=instbtn hidden style="font-size:18px;padding:14px 26px;border:0;cursor:pointer">Zainstaluj aplikację</button><p id=instok class=hint hidden><b>Aplikacja jest już zainstalowana.</b> Otwórz ją z ikony Metrus na ekranie telefonu.</p></div>
+<div id=howto>
+<h2 data-b=samsung>Samsung Internet</h2><ol data-b=samsung><li>Stuknij ikonę <b>pobierania ⤓</b> w pasku adresu (obok gwiazdki) albo menu <b>☰</b> na dole.</li><li>Wybierz <b>„Dodaj stronę do”</b>, potem <b>„Ekran startowy”</b>.</li><li>Potwierdź <b>„Dodaj”</b>.</li></ol>
+<h2 data-b=chrome>Chrome na Androidzie</h2><ol data-b=chrome><li>Stuknij menu <b>⋮</b> w prawym górnym rogu.</li><li>Wybierz <b>„Zainstaluj aplikację”</b> albo <b>„Dodaj do ekranu głównego”</b>.</li><li>Potwierdź <b>„Zainstaluj”</b>.</li></ol>
+<h2 data-b=ios>iPhone i iPad (Safari)</h2><ol data-b=ios><li>Stuknij <b>Udostępnij</b> (kwadrat ze strzałką w górę) na dole ekranu.</li><li>Przewiń i wybierz <b>„Do ekranu początkowego”</b>.</li><li>Stuknij <b>„Dodaj”</b>.</li></ol>
+<h2 data-b=desktop>Komputer (Chrome lub Edge)</h2><ol data-b=desktop><li>Kliknij ikonę <b>instalacji</b> po prawej stronie paska adresu albo menu <b>⋮</b> → <b>„Zainstaluj Metrus”</b>.</li></ol>
+</div>
+<h2>Co dostajesz</h2><ul><li>Mapę cen transakcyjnych z aktów notarialnych.</li><li>Wycenę mieszkania w 10 sekund.</li><li><b>W okolicy</b>, tryb pasażera i odczyt na głos.</li><li><b>Celownik</b>: skieruj telefon na budynek i zobacz jego ceny.</li></ul>
+<script>(function(){var ua=navigator.userAgent,b=/SamsungBrowser/i.test(ua)?'samsung':/iPhone|iPad|iPod/i.test(ua)?'ios':/Android/i.test(ua)?'chrome':'desktop';
+var hs=document.querySelectorAll('#howto [data-b]');hs.forEach(function(e){if(e.getAttribute('data-b')===b){var h=e.tagName==='H2'?e:null;if(h){h.textContent='Twoja przeglądarka: '+h.textContent;}}});
+var first=document.querySelectorAll('#howto [data-b="'+b+'"]');var box=document.getElementById('howto');first.forEach(function(e){box.insertBefore(e,box.firstChild)});var h2=box.querySelector('h2[data-b="'+b+'"]');if(h2)box.insertBefore(h2,box.firstChild);
+if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){document.getElementById('instok').hidden=false;}
+var ev=null,btn=document.getElementById('instbtn');addEventListener('beforeinstallprompt',function(e){e.preventDefault();ev=e;btn.hidden=false;});
+btn.onclick=function(){if(!ev)return;ev.prompt();ev.userChoice.then(function(r){if(r.outcome==='accepted'){btn.hidden=true;document.getElementById('instok').hidden=false;}});};
+addEventListener('appinstalled',function(){btn.hidden=true;document.getElementById('instok').hidden=false;});})();</script>
+</main>
+<footer>Źródło: Rejestr Cen Nieruchomości (GUGiK, Starostwo Powiatowe w Poznaniu, Miasto Poznań), dane z aktów notarialnych. Metrus nie publikuje danych osobowych. To analiza porównawcza, nie operat szacunkowy.</footer>
+<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));</script>
+</body>
+</html>

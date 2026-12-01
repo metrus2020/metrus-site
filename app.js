@@ -169,10 +169,10 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = 
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && !/crios|fxios/i.test(navigator.userAgent);
 function installCard() {
-  if (standalone() || LS.get('metrus.noinstall') || !mobile() || !(installEvt || isIOS())) return '';
+  if (standalone() || LS.get('metrus.noinstall') || !mobile()) return '';
   return `<div id="inst" style="display:flex;gap:12px;align-items:center;background:color-mix(in srgb,var(--coral) 12%,var(--paper));border:1px solid color-mix(in srgb,var(--coral) 45%,transparent);border-radius:14px;padding:10px 12px;margin:4px 0 12px">
-    <img src="/icons/icon-192.png" width="44" height="44" alt="" style="border-radius:11px;flex:none"><div style="flex:1;font-size:14px;line-height:1.35"><b>Metrus jako aplikacja</b><br>${installEvt ? 'Ikona na ekranie, pełny ekran, działa przy słabym zasięgu.' : 'Stuknij <b>Udostępnij</b> <svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16" style="vertical-align:-2px"><path d="M7 1v9M3.5 4.5 7 1l3.5 3.5M2 7.5h-.5v7.5h11V7.5H12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>, potem <b>„Do ekranu początkowego”</b>.'}</div>
-    ${installEvt ? '<button type="button" id="instgo" style="border:0;border-radius:10px;background:var(--coral);color:#16213e;font:800 14px Archivo,sans-serif;padding:0 14px;min-height:40px;cursor:pointer">Zainstaluj</button>' : ''}
+    <img src="/icons/icon-192.png" width="44" height="44" alt="" style="border-radius:11px;flex:none"><div style="flex:1;font-size:14px;line-height:1.35"><b>Metrus jako aplikacja</b><br>${installEvt || !isIOS() ? 'Ikona na ekranie, pełny ekran, działa przy słabym zasięgu.' : 'Stuknij <b>Udostępnij</b> <svg aria-hidden="true" width="14" height="16" viewBox="0 0 14 16" style="vertical-align:-2px"><path d="M7 1v9M3.5 4.5 7 1l3.5 3.5M2 7.5h-.5v7.5h11V7.5H12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>, potem <b>„Do ekranu początkowego”</b>.'}</div>
+    ${installEvt ? '<button type="button" id="instgo" style="border:0;border-radius:10px;background:var(--coral);color:#16213e;font:800 14px Archivo,sans-serif;padding:0 14px;min-height:40px;cursor:pointer">Zainstaluj</button>' : isIOS() ? '' : '<a href="/aplikacja.html" style="display:inline-flex;align-items:center;border-radius:10px;background:var(--coral);color:#16213e;font:800 14px Archivo,sans-serif;padding:0 14px;min-height:40px;text-decoration:none;white-space:nowrap">Jak?</a>'}
     <button type="button" id="instx" aria-label="Zamknij" style="border:0;background:none;font-size:20px;width:32px;height:32px;cursor:pointer;color:var(--mute)">×</button></div>`;
 }
 function wireInstall() {
@@ -553,6 +553,7 @@ function showNear(fly) {
    <div class="nact">
     <button type="button" id="nsay" class="nbtn">🔊 Powiedz mi o okolicy</button>
     <button type="button" id="npax" class="nbtn">🚗 Tryb pasażera</button>
+    <button type="button" id="naim" class="nbtn">🎯 Celownik</button>
     <label class="nwalk"><input type="checkbox" id="nwalk" ${watchId != null && !paxOn ? 'checked' : ''}> Odświeżaj, gdy się przemieszczam</label>
    </div><p class="note" id="nearnote">Lokalizacja zostaje w Twoim telefonie, nigdzie jej nie wysyłamy.</p>
    ${st.near ? `<button type="button" class="valcta" id="nval"><b>Wyceń mieszkanie: ${esc(st.near.b[4] ? st.near.b[4] + ' ' + st.near.b[5] : 'najbliższy budynek')}</b><span>${Math.round(st.near.d)} m stąd · na podstawie sprzedaży w budynku i okolicy</span></button>` : ''}
@@ -561,6 +562,7 @@ function showNear(fly) {
   $('#panel').querySelectorAll('.rad button').forEach(x => x.onclick = () => { radius = +x.dataset.r; showNear(true); });
   $('#nsay').onclick = () => speak(st);
   $('#npax').onclick = () => paxStart();
+  $('#naim').onclick = () => aimStart();
   $('#nwalk').onchange = e => e.target.checked ? startWatch(false) : stopWatch();
   const nv = $('#nval'); if (nv) nv.onclick = () => showValForm(st.near.b[0]);
   $('#panel').querySelectorAll('ul.bl li').forEach(li => { li.onclick = () => { stopWatch(); openId(li.dataset.id, true); }; li.onmouseenter = () => setHover(li.dataset.id); li.onmouseleave = () => setHover(null); });
@@ -591,6 +593,95 @@ function paxRender() {
   $('#paxN').textContent = st.med ? `${st.n} sprzedaży mieszkań w promieniu 500 m · ${periodLabel(state.time)}` : 'brak sprzedaży mieszkań w pobliżu';
   $('#paxTime').textContent = 'aktualizacja ' + new Date().toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'});
   if (map) { map.jumpTo({center: [here[1], here[0]]}); setHere(here[1], here[0]); }
+}
+
+// ---------- celownik: skieruj telefon na budynek ----------
+const AIM = {on: false, pos: null, acc: null, head: null, stream: null, watch: null, cand: null, since: 0, target: null, raf: 0, lastUI: 0};
+const D2R = Math.PI / 180;
+function compassFromEuler(alpha, beta, gamma) { // kierunek tylnego aparatu (wg przykładu W3C)
+  const x = beta * D2R, y = gamma * D2R, z = alpha * D2R, cX = Math.cos(x), cY = Math.cos(y), cZ = Math.cos(z), sX = Math.sin(x), sY = Math.sin(y), sZ = Math.sin(z);
+  const Vx = -cZ * sY - sZ * sX * cY, Vy = -sZ * sY + cZ * sX * cY;
+  let h = Math.atan(Vx / Vy); if (Vy < 0) h += Math.PI; else if (Vx < 0) h += 2 * Math.PI; return h / D2R;
+}
+const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
+const bearing = (la1, lo1, la2, lo2) => { const y = Math.sin((lo2 - lo1) * D2R) * Math.cos(la2 * D2R), x = Math.cos(la1 * D2R) * Math.sin(la2 * D2R) - Math.sin(la1 * D2R) * Math.cos(la2 * D2R) * Math.cos((lo2 - lo1) * D2R); return (Math.atan2(y, x) / D2R + 360) % 360; };
+function onOrient(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) h = e.webkitCompassHeading;
+  else if (e.absolute !== false && e.alpha != null && e.beta != null) h = compassFromEuler(e.alpha, e.beta, e.gamma);
+  if (h == null || isNaN(h)) return;
+  AIM.head = AIM.head == null ? h : (AIM.head + angDiff(h, AIM.head) * 0.25 + 360) % 360;
+}
+async function aimStart() {
+  if (AIM.on) return;
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') throw 0; } }
+  catch (e) { aimMsg('Bez zgody na czujniki ruchu celownik nie zadziała. Zezwól w ustawieniach Safari.'); }
+  AIM.on = true; AIM.head = null; AIM.target = null; AIM.cand = null; $('#aim').hidden = false; $('#aimCard').innerHTML = '';
+  aimMsg('Ustalam lokalizację i kierunek… Porusz telefonem ruchem ósemki, żeby skalibrować kompas.');
+  if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', onOrient); else addEventListener('deviceorientation', onOrient);
+  AIM.watch = navigator.geolocation?.watchPosition(p => { AIM.pos = [p.coords.latitude, p.coords.longitude]; AIM.acc = p.coords.accuracy; },
+    e => aimMsg(e.code === 1 ? 'Brak zgody na lokalizację. Włącz ją dla metrus.pl.' : 'Szukam sygnału GPS…'), {enableHighAccuracy: true, maximumAge: 3000, timeout: 20000});
+  try { AIM.stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: {ideal: 'environment'}}, audio: false}); $('#aimVid').srcObject = AIM.stream; }
+  catch (e) { $('#aimVid').srcObject = null; $('#aimNoCam').hidden = false; }
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {}
+  AIM.raf = requestAnimationFrame(aimTick);
+}
+function aimStop() {
+  AIM.on = false; cancelAnimationFrame(AIM.raf); $('#aim').hidden = true; $('#aimNoCam').hidden = true;
+  removeEventListener('deviceorientationabsolute', onOrient); removeEventListener('deviceorientation', onOrient);
+  if (AIM.watch != null) navigator.geolocation.clearWatch(AIM.watch); AIM.watch = null;
+  AIM.stream?.getTracks().forEach(t => t.stop()); AIM.stream = null; try { wakeLock?.release(); } catch (e) {} wakeLock = null;
+}
+function aimMsg(t) { $('#aimMsg').textContent = t; $('#aimMsg').hidden = !t; }
+function aimTick(ts) {
+  if (!AIM.on) return; AIM.raf = requestAnimationFrame(aimTick);
+  if (ts - AIM.lastUI < 120) return; AIM.lastUI = ts;
+  if (!AIM.pos || AIM.head == null) return;
+  const [lat, lon] = AIM.pos, H = AIM.head, c = cutoff(), W = innerWidth, FOV = 30;
+  $('#aimInfo').textContent = `${Math.round(H)}° ${['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(H / 45) % 8]} · GPS ±${Math.round(AIM.acc || 0)} m`;
+  const seen = [];
+  for (const b of FLATS.b) {
+    if (Math.abs(b[1] - lat) > 0.0045 || Math.abs(b[2] - lon) > 0.0075) continue;
+    const d = dist(lat, lon, b[1], b[2]); if (d > 400 || d < 3) continue;
+    const df = angDiff(bearing(lat, lon, b[1], b[2]), H); if (Math.abs(df) > FOV) continue;
+    const pp = b[6].filter(t => t[1] && t[0] >= c).map(t => t[1]);
+    seen.push({b, d, df, m: median(pp), n: pp.length});
+  }
+  seen.sort((x, y) => x.d - y.d);
+  const tol = Math.max(8, Math.min(18, (AIM.acc || 10) / 2 + 6));
+  const inCone = seen.filter(x => Math.abs(x.df) <= tol).sort((x, y) => x.d * (1 + Math.abs(x.df) / tol) - y.d * (1 + Math.abs(y.df) / tol));
+  // etykiety (najbliższe 10)
+  const short = x => { let t = x.b[4] ? x.b[4].replace(/^(Aleje|Aleja|Osiedle|Plac|Rondo)\s+/i, '') + ' ' + x.b[5] : 'budynek'; return t.length > 18 ? t.slice(0, 17) + '…' : t; };
+  const rows = [], RH = 60, top0 = innerHeight * 0.12, nRows = Math.max(1, Math.floor((innerHeight * 0.52 - top0) / RH));
+  const placed = seen.filter(x => x.m).slice(0, 12).map(x => { const lab = short(x), w = Math.min(170, lab.length * 7 + 22), px = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, W / 2 + x.df / FOV * W / 2));
+    let r = 0; while (r < nRows && (rows[r] || []).some(q => Math.abs(q[0] - px) < (q[1] + w) / 2 + 6)) r++;
+    if (r >= nRows) return null; (rows[r] ||= []).push([px, w]); return {...x, lab, px, py: innerHeight * 0.52 - r * RH}; }).filter(Boolean);
+  $('#aimLabels').innerHTML = placed.map(x => { const px = x.px, py = x.py;
+    return `<button type="button" class="aimlbl${AIM.target && AIM.target.b[0] === x.b[0] ? ' on' : ''}" data-id="${x.b[0]}" style="left:${px}px;top:${py}px;border-color:${colorFor(x.m, 'flat')}">${esc(x.lab)}<b>${x.m ? zl(x.m) + ' zł/m²' : '–'}</b><small>${Math.round(x.d / 10) * 10} m</small></button>`; }).join('');
+  $('#aimLabels').querySelectorAll('.aimlbl').forEach(el => el.onclick = () => { const x = seen.find(s => s.b[0] === el.dataset.id); if (x) { AIM.target = x; AIM.cand = x.b[0]; aimCard(x, inCone); } });
+  // wybór z przytrzymaniem ~0,7 s
+  const top = inCone[0];
+  if (!top) { if (!AIM.target) aimMsg(seen.length ? 'Skieruj celownik na budynek z etykietą.' : 'W tym kierunku nie ma budynków ze sprzedażami w promieniu 400 m.'); return; }
+  aimMsg('');
+  if (AIM.cand !== top.b[0]) { AIM.cand = top.b[0]; AIM.since = ts; return; }
+  if (ts - AIM.since > 700 && (!AIM.target || AIM.target.b[0] !== top.b[0])) { AIM.target = top; aimCard(top, inCone); if (navigator.vibrate) navigator.vibrate(15); }
+}
+function aimCard(x, inCone) {
+  const b = x.b, alt = inCone.filter(y => y.b[0] !== b[0]).slice(0, 3);
+  $('#aimCard').innerHTML = `<div class="pmeta">${Math.round(x.d)} m · ${esc(FLATS.towns[b[3]])}</div>
+   <div class="ptitle" style="font-size:20px">${b[4] ? (b[9] ? 'ok. ' : '') + 'ul. ' + esc(b[4]) + ' ' + esc(b[5]) : 'Budynek bez adresu'}</div>
+   <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="big" style="font-size:26px">${x.m ? zl(x.m) + ' zł/m²' : 'brak typowej ceny'}</span><span class="pmeta">mediana · ${periodLabel(state.time)}</span></div>${conf(x.n)}
+   <div class="aimbtns"><button type="button" id="aimFull">Pełna karta</button><button type="button" id="aimVal" class="hot">Wyceń mieszkanie</button></div>
+   ${alt.length ? `<div class="pmeta" style="margin-top:8px">Może chodziło o: ${alt.map(y => `<button type="button" class="aimalt" data-id="${y.b[0]}">${esc(y.b[4] ? y.b[4] + ' ' + y.b[5] : 'budynek')} (${Math.round(y.d)} m)</button>`).join(' ')}</div>` : ''}`;
+  $('#aimFull').onclick = () => { aimStop(); openId(b[0], true); };
+  $('#aimVal').onclick = () => { aimStop(); showValForm(b[0]); };
+  $('#aimCard').querySelectorAll('.aimalt').forEach(el => el.onclick = () => { const y = inCone.find(s => s.b[0] === el.dataset.id); if (y) { AIM.target = y; AIM.cand = y.b[0]; aimCard(y, inCone); } });
+}
+class AimControl {
+  onAdd() { const d = document.createElement('div'); d.className = 'maplibregl-ctrl maplibregl-ctrl-group';
+    d.innerHTML = '<button type="button" title="Celownik: skieruj telefon na budynek" style="width:auto;padding:0 10px;font:700 13px Archivo,sans-serif;color:#16213e">🎯 Celownik</button>';
+    d.querySelector('button').onclick = aimStart; return d; }
+  onRemove() {}
 }
 
 function startVal() {
@@ -636,6 +727,7 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
       tiles: ['https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTOFOTOMAPA&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}']});
     map.addLayer({id: 'orto', type: 'raster', source: 'orto', layout: {visibility: 'none'}, paint: {'raster-fade-duration': 150}});
     map.addControl(new SatControl(), 'top-left');
+    if (matchMedia('(pointer: coarse)').matches) map.addControl(new AimControl(), 'top-left');
     map.addLayer({id: 'ring-f', type: 'fill', source: 'ring', paint: {'fill-color': CORAL, 'fill-opacity': 0.06}});
     map.addLayer({id: 'ring-l', type: 'line', source: 'ring', paint: {'line-color': CORAL, 'line-width': 2, 'line-dasharray': [2, 1.5]}});
     const radP = d => ['interpolate', ['linear'], ['zoom'], 9, ['+', ['*', ['get', 'r'], 0.35], d], 13, ['+', ['*', ['get', 'r'], 0.7], d], 16, ['+', ['get', 'r'], d]], rad = radP(0);
@@ -665,6 +757,7 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
   $('#nbtn').onclick = startNear;
   $('#paxSay').onclick = () => lastCalc && speak(lastCalc);
   $('#paxX').onclick = () => paxStop();
+  $('#aimX').onclick = () => aimStop();
   document.addEventListener('visibilitychange', async () => { if (paxOn && document.visibilityState === 'visible') { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {} } });
   // filtry w panelu (telefon)
   const dlg = $('#fdlg'), cnt = () => { const n = features({kinds: state.kinds, time: $('#selTime2').value, mkt: $('#selMkt2').value}).features.length; $('#fgo').textContent = `Pokaż ${zl(n)} ${state.kinds.size === 1 && state.kinds.has('flat') ? 'budynków' : 'punktów na mapie'}`; };
