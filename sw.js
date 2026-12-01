@@ -1,5 +1,5 @@
-// Metrus: praca bez sieci. Wersję podbija build (20261201111007).
-const V = 'metrus-20261201111007';
+// Metrus: praca bez sieci. Wersję podbija build (20261201121022).
+const V = 'metrus-20261201121022';
 const SHELL = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest', '/offline.html', '/icons/icon-192.png',
   '/data/meta.json', '/data/flats.json', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => Promise.allSettled(SHELL.map(u => c.add(new Request(u, {cache: 'reload'}))))).then(() => self.skipWaiting())); });
@@ -9,7 +9,7 @@ self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET') return;
   // kafelki mapy: tylko sieć (za dużo, żeby trzymać)
-  if (u.hostname.includes('openfreemap') || u.hostname.includes('google')) return;
+  if (u.hostname.includes('openfreemap') || u.hostname.includes('google') || u.hostname.includes('geoportal')) return;
   // strony: najpierw sieć, bez sieci kopia albo strona offline
   if (r.mode === 'navigate') {
     e.respondWith(fetch(r).then(res => put(r, res)).catch(() => caches.match(r).then(m => m || caches.match('/offline.html'))));

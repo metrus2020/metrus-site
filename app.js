@@ -330,6 +330,26 @@ function showPlot(i, fly) {
   wireBack(); remember('p' + i, 'dz. ' + (p[10] || '').split(',')[0] + ', ' + p[8]); $('#panel').scrollTop = 0;
 }
 
+// ---------- przełącznik Mapa / Satelita ----------
+class SatControl {
+  onAdd(m) {
+    this.m = m; const d = document.createElement('div'); d.className = 'maplibregl-ctrl maplibregl-ctrl-group';
+    d.innerHTML = '<button type="button" class="satbtn" aria-pressed="false" title="Zdjęcia lotnicze (Geoportal)" style="width:auto;padding:0 10px;font:700 13px Archivo,sans-serif;color:#16213e">Satelita</button>';
+    this.b = d.querySelector('button'); this.b.onclick = () => this.set(this.b.getAttribute('aria-pressed') !== 'true');
+    if (LS.get('metrus.sat')) setTimeout(() => this.set(true), 0);
+    return d;
+  }
+  set(on) {
+    if (!this.m.getLayer('orto')) return;
+    this.m.setLayoutProperty('orto', 'visibility', on ? 'visible' : 'none');
+    this.b.setAttribute('aria-pressed', on); this.b.textContent = on ? 'Mapa' : 'Satelita';
+    this.b.title = on ? 'Wróć do zwykłej mapy' : 'Zdjęcia lotnicze (Geoportal)';
+    this.m.setPaintProperty('pts', 'circle-stroke-color', on ? ['match', ['get', 'k'], 'plot', ['get', 'c'], '#ffffff'] : ['match', ['get', 'k'], 'house', '#ffffff', 'plot', ['get', 'c'], '#1b1a19']);
+    this.m.setPaintProperty('pts', 'circle-stroke-width', on ? ['match', ['get', 'k'], 'plot', 3, 1.6] : ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'k'], 'house', 1.2, 'plot', 2, 0], 14, ['match', ['get', 'k'], 'house', 2.2, 'plot', 3, 0.8]]);
+    LS.set('metrus.sat', on ? 1 : 0);
+  }
+}
+
 // ---------- wyszukiwarka z podpowiedziami ----------
 function buildIndex() {
   const idx = [], streets = new Map();
@@ -429,6 +449,10 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
   map.on('load', () => {
     map.addSource('pts', {type: 'geojson', data: CUR});
     map.addSource('ring', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+    map.addSource('orto', {type: 'raster', tileSize: 256, maxzoom: 19, attribution: 'Ortofotomapa © <a href="https://www.geoportal.gov.pl" target="_blank" rel="noopener">GUGiK</a>',
+      tiles: ['https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/HighResolution?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS=Raster&STYLES=&FORMAT=image/jpeg&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=256&HEIGHT=256']});
+    map.addLayer({id: 'orto', type: 'raster', source: 'orto', layout: {visibility: 'none'}, paint: {'raster-fade-duration': 150}});
+    map.addControl(new SatControl(), 'top-left');
     map.addLayer({id: 'ring-f', type: 'fill', source: 'ring', paint: {'fill-color': CORAL, 'fill-opacity': 0.06}});
     map.addLayer({id: 'ring-l', type: 'line', source: 'ring', paint: {'line-color': CORAL, 'line-width': 2, 'line-dasharray': [2, 1.5]}});
     const radP = d => ['interpolate', ['linear'], ['zoom'], 9, ['+', ['*', ['get', 'r'], 0.35], d], 13, ['+', ['*', ['get', 'r'], 0.7], d], 16, ['+', ['get', 'r'], d]], rad = radP(0);
