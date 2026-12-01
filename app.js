@@ -485,6 +485,114 @@ function showValResult(bid, inp) {
   $('#panel').querySelectorAll('ul.bl li').forEach(li => { li.onclick = () => openId(li.dataset.id, true); li.onmouseenter = () => setHover(li.dataset.id); li.onmouseleave = () => setHover(null); });
   sheet(mobile() ? 'full' : null); $('#panel').scrollTop = 0;
 }
+// ---------- w mojej okolicy, tryb pasażera, komunikat głosowy ----------
+let here = null, watchId = null, paxOn = false, wakeLock = null, lastCalc = null;
+function nearStats(lat, lon, r) {
+  const c = cutoff(), lastM = MetrusWycena.ymNum(ymNow()), now12 = [], prev12 = [], per = [], blds = [], pairs = [];
+  for (const b of FLATS.b) {
+    if (Math.abs(b[1] - lat) > r / 100000 * 1.2) continue;
+    const d = dist(lat, lon, b[1], b[2]); if (d > r) continue;
+    let n = 0, pp = [], bn = [], bp = [];
+    for (const t of b[6]) { if (!t[1]) continue; const m = MetrusWycena.ymNum(t[0]);
+      if (lastM - m < 12) { now12.push(t[1]); bn.push(t[1]); } else if (lastM - m < 24) { prev12.push(t[1]); bp.push(t[1]); }
+      if (t[0] >= c && (!state.mkt || t[2] === state.mkt)) { per.push(t[1]); pp.push(t[1]); n++; } }
+    blds.push({b, d, n, m: median(pp)});
+    if (bn.length && bp.length) pairs.push([median(bn) / median(bp), Math.min(bn.length, bp.length)]);
+  }
+  blds.sort((x, y) => x.d - y.d);
+  // zmiana r/r liczona w tych samych budynkach (bez efektu „sprzedały się inne mieszkania”)
+  let ch = null;
+  if (pairs.length >= 5) { const sp = pairs.sort((x, y) => x[0] - y[0]), tot = sp.reduce((a, x) => a + x[1], 0); let acc = 0; for (const [v, w] of sp) { acc += w; if (acc >= tot / 2) { ch = (v - 1) * 100; break; } } }
+  const cnt = arr => arr ? arr.filter(x => x[0].slice(0, 7) >= c && dist(lat, lon, x[11], x[12]) <= r).length : null;
+  return {r, med: median(per), n: per.length, ch,
+    blds, houses: cnt(HOUSES), plots: cnt(PLOTS), near: blds[0] || null};
+}
+function placeName(st) { const nb = st.near?.b; if (!nb) return 'Twoja okolica'; return (nb[4] ? 'ul. ' + nb[4] + ', ' : '') + FLATS.towns[nb[3]]; }
+function sayText(st) {
+  if (!st.med) return 'W pobliżu nie ma sprzedaży mieszkań w wybranym okresie.';
+  const per = {12: 'w ostatnim roku', 24: 'w ostatnich dwóch latach', all: 'od 2022 roku'}[state.time];
+  let t = `${placeName(st)}. W promieniu ${st.r} metrów mediana ceny mieszkań to ${Math.round(st.med / 100) * 100} złotych za metr kwadratowy.`;
+  if (st.ch != null) t += ` To o ${Math.abs(Math.round(st.ch))} procent ${st.ch >= 0 ? 'więcej' : 'mniej'} niż rok wcześniej.`;
+  t += ` ${per[0].toUpperCase() + per.slice(1)} sprzedano tu ${st.n} mieszkań.`;
+  return t;
+}
+function speak(st) {
+  if (!('speechSynthesis' in window)) { alertNote('Ta przeglądarka nie umie czytać na głos.'); return; }
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(sayText(st)); u.lang = 'pl-PL'; u.rate = 1;
+  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('pl')); if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+function alertNote(t) { const n = $('#nearnote'); if (n) n.textContent = t; }
+function locate(cb, err) {
+  if (!navigator.geolocation) { err('Ta przeglądarka nie udostępnia lokalizacji.'); return; }
+  navigator.geolocation.getCurrentPosition(p => cb(p.coords.latitude, p.coords.longitude),
+    e => err(e.code === 1 ? 'Brak zgody na lokalizację. Włącz ją dla metrus.pl w ustawieniach przeglądarki.' : 'Nie udało się ustalić lokalizacji. Spróbuj na zewnątrz albo za chwilę.'),
+    {enableHighAccuracy: true, timeout: 15000, maximumAge: 30000});
+}
+async function startNear() {
+  mode = 'near'; setSel(null);
+  $('#panel').innerHTML = '<p class="hint" style="margin-top:12px">Ustalam Twoją lokalizację…</p>';
+  sheet(mobile() ? 'half' : null);
+  await loadKind('house'); await loadKind('plot');
+  locate((lat, lon) => { here = [lat, lon]; showNear(true); }, msg => { $('#panel').innerHTML = `<p class="hint" style="margin-top:12px">${esc(msg)}</p><button class="back" type="button" id="nback">← Wróć do listy</button>`; $('#nback').onclick = () => listView(); });
+}
+function showNear(fly) {
+  if (!here) return; mode = 'near';
+  const [lat, lon] = here, r = radius;
+  const st = nearStats(lat, lon, r); lastCalc = st;
+  if (fly) map.easeTo({center: [lon, lat], zoom: r >= 1000 ? 14 : 15.3, padding: mobile() ? {top: 20, bottom: innerHeight * 0.5, left: 20, right: 20} : 40, duration: 700});
+  setRing([lon, lat], r); setHere(lon, lat);
+  const far = !st.blds.length && !st.houses && !st.plots;
+  $('#panel').innerHTML = `<button class="back" type="button" id="nback">← Wróć do listy</button>
+   <div class="pmeta">W mojej okolicy · ${esc(placeName(st))}</div>
+   ${far ? '<p class="hint">W pobliżu nie mamy jeszcze danych. Na razie obejmujemy Poznań i powiat poznański.</p>' : `
+   <div class="big">${st.med ? zl(st.med) + ' zł/m²' : 'brak sprzedaży mieszkań'}</div>
+   <div class="pmeta">mediana mieszkań w promieniu ${r < 1000 ? r + ' m' : '1 km'} · ${periodLabel(state.time)}${st.ch != null ? ` · <b style="color:${st.ch >= 0 ? 'var(--coral)' : 'var(--teal)'}">${pct(st.ch)} r/r</b>` : ''}</div>${conf(st.n)}
+   <div class="nstat"><div><b>${st.n}</b><span>sprzedaży mieszkań</span></div><div><b>${st.houses ?? '–'}</b><span>domów</span></div><div><b>${st.plots ?? '–'}</b><span>działek</span></div></div>`}
+   <div class="rad" role="group" aria-label="Promień">${[250, 500, 1000].map(x => `<button type="button" data-r="${x}" aria-pressed="${x === r}">${x < 1000 ? x + ' m' : '1 km'}</button>`).join('')}</div>
+   <div class="nact">
+    <button type="button" id="nsay" class="nbtn">🔊 Powiedz mi o okolicy</button>
+    <button type="button" id="npax" class="nbtn">🚗 Tryb pasażera</button>
+    <label class="nwalk"><input type="checkbox" id="nwalk" ${watchId != null && !paxOn ? 'checked' : ''}> Odświeżaj, gdy się przemieszczam</label>
+   </div><p class="note" id="nearnote">Lokalizacja zostaje w Twoim telefonie, nigdzie jej nie wysyłamy.</p>
+   ${st.near ? `<button type="button" class="valcta" id="nval"><b>Wyceń mieszkanie: ${esc(st.near.b[4] ? st.near.b[4] + ' ' + st.near.b[5] : 'najbliższy budynek')}</b><span>${Math.round(st.near.d)} m stąd · na podstawie sprzedaży w budynku i okolicy</span></button>` : ''}
+   ${st.blds.length ? `<h3>Najbliższe budynki (${st.blds.length})</h3><ul class="bl">${st.blds.slice(0, 25).map(x => `<li tabindex="0" data-id="${x.b[0]}"><i style="background:${colorFor(x.m, 'flat')}"></i><span class="a">${esc(x.b[4] ? x.b[4] + ' ' + x.b[5] : 'budynek bez adresu')}<small>${Math.round(x.d / 10) * 10} m · ${x.n} sprzedaży</small></span><span class="v">${x.m ? zl(x.m) + ' zł/m²' : '–'}</span></li>`).join('')}</ul>` : ''}`;
+  $('#nback').onclick = () => { stopWatch(); setHere(); listView(); sheet(mobile() ? 'peek' : null); };
+  $('#panel').querySelectorAll('.rad button').forEach(x => x.onclick = () => { radius = +x.dataset.r; showNear(true); });
+  $('#nsay').onclick = () => speak(st);
+  $('#npax').onclick = () => paxStart();
+  $('#nwalk').onchange = e => e.target.checked ? startWatch(false) : stopWatch();
+  const nv = $('#nval'); if (nv) nv.onclick = () => showValForm(st.near.b[0]);
+  $('#panel').querySelectorAll('ul.bl li').forEach(li => { li.onclick = () => { stopWatch(); openId(li.dataset.id, true); }; li.onmouseenter = () => setHover(li.dataset.id); li.onmouseleave = () => setHover(null); });
+}
+function setHere(lon, lat) { const s = map?.getSource('here'); if (s) s.setData(lon == null ? {type: 'FeatureCollection', features: []} : {type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}}); }
+function startWatch(forPax) {
+  stopWatch(true);
+  watchId = navigator.geolocation.watchPosition(p => {
+    const nl = [p.coords.latitude, p.coords.longitude];
+    const moved = !here || dist(here[0], here[1], nl[0], nl[1]) > (forPax ? 150 : 100);
+    if (!moved) return; here = nl;
+    if (paxOn) paxRender(); else if (mode === 'near') showNear(true);
+  }, () => {}, {enableHighAccuracy: true, maximumAge: 10000, timeout: 20000});
+}
+function stopWatch(keepPax) { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; if (!keepPax && paxOn) paxStop(); }
+async function paxStart() {
+  paxOn = true; $('#pax').hidden = false; paxRender(); startWatch(true);
+  try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {}
+  try { await document.documentElement.requestFullscreen?.(); } catch (e) {}
+}
+function paxStop() { paxOn = false; $('#pax').hidden = true; if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; } try { wakeLock?.release(); } catch (e) {} wakeLock = null; if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {}); if (mode === 'near') showNear(false); }
+function paxRender() {
+  if (!here) return; const st = nearStats(here[0], here[1], 500); lastCalc = st;
+  $('#paxPlace').textContent = placeName(st);
+  $('#paxMed').textContent = st.med ? zl(st.med) : '—';
+  $('#paxCh').textContent = st.ch != null ? pct(st.ch) + ' r/r' : '';
+  $('#paxCh').style.color = st.ch != null && st.ch < 0 ? '#7fd1c7' : '#ff8a6e';
+  $('#paxN').textContent = st.med ? `${st.n} sprzedaży mieszkań w promieniu 500 m · ${periodLabel(state.time)}` : 'brak sprzedaży mieszkań w pobliżu';
+  $('#paxTime').textContent = 'aktualizacja ' + new Date().toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'});
+  if (map) { map.jumpTo({center: [here[1], here[0]]}); setHere(here[1], here[0]); }
+}
+
 function startVal() {
   if (selId && selId[0] === 'b') { showValForm(selId); return; }
   wantVal = true;
@@ -523,6 +631,7 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
   map.on('load', () => {
     map.addSource('pts', {type: 'geojson', data: CUR});
     map.addSource('ring', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+    map.addSource('here', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
     map.addSource('orto', {type: 'raster', tileSize: 256, maxzoom: 19, attribution: 'Ortofotomapa © <a href="https://www.geoportal.gov.pl" target="_blank" rel="noopener">GUGiK</a>',
       tiles: ['https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTOFOTOMAPA&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}']});
     map.addLayer({id: 'orto', type: 'raster', source: 'orto', layout: {visibility: 'none'}, paint: {'raster-fade-duration': 150}});
@@ -536,6 +645,8 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
       'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 10, ['match', ['get', 'k'], 'house', 1.2, 'plot', 2, 0], 14, ['match', ['get', 'k'], 'house', 2.2, 'plot', 3, 0.8]], 'circle-opacity': 0.92}});
     map.addLayer({id: 'hov', type: 'circle', source: 'pts', filter: ['==', ['get', 'id'], ''], paint: {'circle-color': 'rgba(0,0,0,0)', 'circle-radius': radP(5), 'circle-stroke-color': INK, 'circle-stroke-width': 2.5}});
     map.addLayer({id: 'sel', type: 'circle', source: 'pts', filter: ['==', ['get', 'id'], ''], paint: {'circle-color': 'rgba(0,0,0,0)', 'circle-radius': radP(6), 'circle-stroke-color': CORAL, 'circle-stroke-width': 3.5}});
+    map.addLayer({id: 'here-h', type: 'circle', source: 'here', paint: {'circle-radius': 16, 'circle-color': '#2a7fff', 'circle-opacity': 0.18}});
+    map.addLayer({id: 'here', type: 'circle', source: 'here', paint: {'circle-radius': 7, 'circle-color': '#2a7fff', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2.5}});
     const pop = new maplibregl.Popup({closeButton: false, closeOnClick: false, offset: 8});
     map.on('mouseenter', 'pts', e => { if (matchMedia('(hover: none)').matches) return; map.getCanvas().style.cursor = 'pointer'; const p = e.features[0].properties;
       pop.setLngLat(e.lngLat).setHTML(`<b>${esc(p.t)}</b>${p.m ? '<br>' + fmtV(p.k, p.m) + (p.k === 'flat' ? ' · ' + p.n + ' sprzedaży' : '') : ''}`).addTo(map); });
@@ -551,6 +662,10 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
   $('#selTime').addEventListener('change', e => { state.time = e.target.value; syncControls(); mode === 'card' && selId?.[0] === 'b' ? (redraw(), showFlat(selId)) : redraw(); });
   $('#selMkt').addEventListener('change', e => { state.mkt = e.target.value; syncControls(); mode === 'card' && selId?.[0] === 'b' ? (redraw(), showFlat(selId)) : redraw(); });
   $('#vbtn').onclick = startVal;
+  $('#nbtn').onclick = startNear;
+  $('#paxSay').onclick = () => lastCalc && speak(lastCalc);
+  $('#paxX').onclick = () => paxStop();
+  document.addEventListener('visibilitychange', async () => { if (paxOn && document.visibilityState === 'visible') { try { wakeLock = await navigator.wakeLock?.request('screen'); } catch (e) {} } });
   // filtry w panelu (telefon)
   const dlg = $('#fdlg'), cnt = () => { const n = features({kinds: state.kinds, time: $('#selTime2').value, mkt: $('#selMkt2').value}).features.length; $('#fgo').textContent = `Pokaż ${zl(n)} ${state.kinds.size === 1 && state.kinds.has('flat') ? 'budynków' : 'punktów na mapie'}`; };
   $('#fbtn').onclick = async () => { for (const k of kinds()) await loadKind(k); syncControls(); cnt(); dlg.showModal(); };

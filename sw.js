@@ -1,5 +1,5 @@
-// Metrus: praca bez sieci. Wersję podbija build (20261201132658).
-const V = 'metrus-20261201132658';
+// Metrus: praca bez sieci. Wersję podbija build (20261201165924).
+const V = 'metrus-20261201165924';
 const SHELL = ['/', '/index.html', '/wycena.js', '/favicon.svg', '/manifest.webmanifest', '/offline.html', '/icons/icon-192.png',
   '/data/meta.json', '/data/flats.json', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js', 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => Promise.allSettled(SHELL.map(u => c.add(new Request(u, {cache: 'reload'}))))).then(() => self.skipWaiting())); });
