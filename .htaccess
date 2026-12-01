@@ -10,6 +10,8 @@ ExpiresByType application/javascript "access plus 1 day"
 </IfModule>
 
 AddType application/manifest+json .webmanifest
+<IfModule mod_headers.c>
 <Files "sw.js">
   Header set Cache-Control "no-cache"
 </Files>
+</IfModule>
