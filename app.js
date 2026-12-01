@@ -275,6 +275,7 @@ async function showFlat(bid, fly) {
    <div class="big">${m ? zl(m) + ' zł/m²' : 'brak typowej ceny'}</div>
    <div class="pmeta">mediana w budynku · ${periodLabel(state.time)}</div>${conf(typ.length)}
    ${cmp([['Ten budynek', m, 1], b[4] ? ['ul. ' + b[4], streetM] : null, [`Promień ${radius} m`, am], [town, tm.med12], ['Poznań i okolice', META.overall.med12]].filter(Boolean))}
+   <button type="button" class="valcta" id="valgo"><b>Ile jest warte Twoje mieszkanie?</b><span>Wycena w 10 sekund na podstawie sprzedaży w tym budynku i okolicy</span></button>
    <h3>Okolica</h3>
    <div class="rad" role="group" aria-label="Promień">${[250, 500, 1000].map(r => `<button type="button" data-r="${r}" aria-pressed="${r === radius}">${r < 1000 ? r + ' m' : '1 km'}</button>`).join('')}</div>
    <div class="pmeta">W promieniu ${radius} m: <b style="color:var(--ink)">${am ? zl(am) + ' zł/m²' : 'brak sprzedaży'}</b> · ${conf(area.length)}</div>
@@ -286,6 +287,8 @@ async function showFlat(bid, fly) {
    <div class="links">${b[4] ? `<a href="/m/${slug(town)}/${slug(b[4])}/">Ulica ${esc(b[4])} →</a>` : ''}<a href="${sv}" target="_blank" rel="noopener">Street View ↗</a></div>`;
   wireBack(); remember(bid, b[4] ? b[4] + ' ' + b[5] + ', ' + town : 'budynek, ' + town);
   $('#panel').querySelectorAll('.rad button').forEach(x => x.onclick = () => { radius = +x.dataset.r; showFlat(bid); });
+  $('#valgo').onclick = () => showValForm(bid);
+  if (wantVal) { wantVal = false; showValForm(bid); return; }
   setRing([b[2], b[1]], radius);
   $('#panel').scrollTop = 0;
 }
@@ -424,9 +427,80 @@ function sheetDrag() {
   p.addEventListener('pointercancel', end);
 }
 
+// ---------- wycena mieszkania ----------
+let wantVal = false, VIDX = {};
+const ymNow = () => lastDate.slice(0, 7);
+function valTitle(b) { return b[4] ? 'ul. ' + b[4] + ' ' + b[5] + ', ' + FLATS.towns[b[3]] : 'budynek, ' + FLATS.towns[b[3]]; }
+function showValForm(bid, pre) {
+  const b = FLATS.b.find(x => x[0] === bid); if (!b) return;
+  mode = 'card'; selId = bid; setSel(bid); setRing(null);
+  const v = pre || LS.get('metrus.val.' + bid) || {};
+  const areas = b[6].map(t => t[3]).filter(Boolean), typA = areas.length ? Math.round(areas.sort((x, y) => x - y)[areas.length >> 1]) : '';
+  $('#panel').innerHTML = `<button class="back" type="button" id="vback">← Wróć do budynku</button>
+   <div class="pmeta">Wycena mieszkania</div><div class="ptitle">${esc(valTitle(b))}</div>
+   <form id="vform" class="vform" novalidate>
+    <label for="va">Powierzchnia</label><div class="vin"><input id="va" inputmode="decimal" autocomplete="off" required placeholder="np. ${typA || 50}" value="${v.a || ''}"><span>m²</span></div>
+    <label for="vf">Piętro <small>(opcjonalnie)</small></label>
+    <select id="vf"><option value="-1">nie podam</option><option value="0">parter</option>${Array.from({length: 15}, (_, i) => `<option value="${i + 1}">${i + 1}${i === 14 ? ' i wyżej' : ''}</option>`).join('')}</select>
+    <label>Stan mieszkania <small>(opcjonalnie)</small></label>
+    <div class="rad vcond" role="group" aria-label="Stan">${[['remont', 'do remontu'], ['', 'standard'], ['po', 'po remoncie']].map(([k, l]) => `<button type="button" data-c="${k}" aria-pressed="${(v.c || '') === k}">${l}</button>`).join('')}</div>
+    <p class="verr" id="verr" role="alert"></p>
+    <button class="go" type="submit">Wyceń mieszkanie</button>
+    <p class="note">Nic nie wysyłamy ani nie zapisujemy na serwerze. Wycena liczy się w Twojej przeglądarce.</p>
+   </form>`;
+  if (v.f != null) $('#vf').value = v.f;
+  let cond = v.c || '';
+  $('#panel').querySelectorAll('.vcond button').forEach(x => x.onclick = () => { cond = x.dataset.c; $('#panel').querySelectorAll('.vcond button').forEach(y => y.setAttribute('aria-pressed', y === x)); });
+  $('#vback').onclick = () => showFlat(bid);
+  $('#vform').onsubmit = e => { e.preventDefault();
+    const a = parseFloat(String($('#va').value).replace(',', '.'));
+    if (!(a >= 12 && a <= 400)) { $('#verr').textContent = 'Podaj powierzchnię w metrach, np. 48 albo 62,5.'; $('#va').focus(); return; }
+    const inp = {a, f: +$('#vf').value, c: cond}; LS.set('metrus.val.' + bid, inp); showValResult(bid, inp); };
+  sheet(mobile() ? 'full' : null); $('#panel').scrollTop = 0;
+  if (!mobile()) $('#va').focus();
+}
+function showValResult(bid, inp) {
+  const b = FLATS.b.find(x => x[0] === bid); if (!b) return;
+  mode = 'card'; selId = bid; setSel(bid);
+  const key = Math.round(b[1] * 100) + ':' + Math.round(b[2] * 100);
+  const index = VIDX[key] ||= MetrusWycena.priceIndex(FLATS, b[1], b[2], MetrusWycena.ymNum(ymNow()), 2500);
+  const r = MetrusWycena.valuate(FLATS, {lat: b[1], lon: b[2], bid, area: inp.a, floor: inp.f, cond: inp.c, asOf: ymNow(), index});
+  history.replaceState(null, '', `#w=${bid}&a=${inp.a}&f=${inp.f}&c=${inp.c}`);
+  const tys = v => (v / 1000).toLocaleString('pl-PL', {maximumFractionDigits: 0}) + ' tys. zł';
+  const confTxt = ['', 'niska: mało podobnych sprzedaży w pobliżu albo duży rozrzut cen', 'średnia', 'wysoka: dużo podobnych sprzedaży w pobliżu'][r?.conf || 0];
+  $('#panel').innerHTML = `<button class="back" type="button" id="vback">← Zmień dane</button>
+   <div class="pmeta">Wycena · ${esc(valTitle(b))} · ${String(inp.a).replace('.', ',')} m²${inp.f >= 0 ? ' · ' + (inp.f ? inp.f + '. piętro' : 'parter') : ''}${inp.c ? ' · ' + (inp.c === 'po' ? 'po remoncie' : 'do remontu') : ''}</div>` +
+   (!r ? '<p class="hint">Za mało podobnych sprzedaży w okolicy, żeby uczciwie wycenić to mieszkanie.</p>' : `
+   <div class="vbig">ok. ${tys(r.value)}</div>
+   <div class="vrange">najczęściej od <b>${tys(r.vlo)}</b> do <b>${tys(r.vhi)}</b></div>
+   <div class="pmeta">${zl(r.ppm)} zł/m² (od ${zl(r.lo)} do ${zl(r.hi)} zł/m²)</div>
+   <span class="conf" title="Na podstawie ${r.n} sprzedaży, w tym ${r.same} w tym budynku"><i>${[1, 2, 3].map(i => `<b class="${i <= r.conf ? 'on' : ''}"></b>`).join('')}</i>pewność ${confTxt}</span>
+   <h3>Na czym opieramy wycenę</h3>
+   <p class="note" style="margin:0 0 6px">Najbardziej podobne sprzedaże: ten sam budynek lub najbliższa okolica, podobny metraż i piętro, ostatnie 3,5 roku. Starsze ceny przeliczamy na dziś według zmian cen w okolicy.</p>
+   <ul class="bl">${r.comps.map(c => { const [ym, ppm, mk, ar, fl] = c.t, cb = c.b;
+     return `<li tabindex="0" data-id="${cb[0]}"><i style="background:${colorFor(ppm, 'flat')}"></i><span class="a">${cb[0] === bid ? 'Ten budynek' : esc(cb[4] ? cb[4] + ' ' + cb[5] : 'budynek bez adresu')}<small>${ym.split('-').reverse().join('.')} · ${String(ar).replace('.', ',')} m²${fl >= 0 ? ' · ' + (fl ? fl + '. p.' : 'parter') : ''}${cb[0] === bid ? '' : ' · ' + (c.d < 1000 ? Math.round(c.d / 10) * 10 + ' m' : (c.d / 1000).toFixed(1).replace('.', ',') + ' km')}</small></span><span class="v">${zl(ppm)} zł/m²<small>${Math.round(ppm * ar / 1000).toLocaleString('pl-PL')} tys. zł</small></span></li>`; }).join('')}</ul>
+   <div class="vsoon"><b>Wkrótce: śledzenie wartości co miesiąc</b><br>Mail z nową wyceną i sprzedażami w Twoim budynku. Pracujemy nad tym.</div>
+   <p class="src">Jak trafna jest wycena? Sprawdziliśmy ją na 1 500 prawdziwych sprzedażach z ostatnich 6 miesięcy: połowa wycen różniła się od ceny z aktu o mniej niż 8%, a przy wysokiej pewności 7 na 10 mieściło się w ±10%. To orientacyjna analiza porównawcza z cen transakcyjnych (RCN), a nie operat szacunkowy rzeczoznawcy. Nie znamy stanu ani wyposażenia konkretnego mieszkania.</p>`);
+  $('#vback').onclick = () => showValForm(bid, inp);
+  $('#panel').querySelectorAll('ul.bl li').forEach(li => { li.onclick = () => openId(li.dataset.id, true); li.onmouseenter = () => setHover(li.dataset.id); li.onmouseleave = () => setHover(null); });
+  sheet(mobile() ? 'full' : null); $('#panel').scrollTop = 0;
+}
+function startVal() {
+  if (selId && selId[0] === 'b') { showValForm(selId); return; }
+  wantVal = true;
+  if (!state.kinds.has('flat')) { state.kinds.add('flat'); syncKinds(); redraw(); }
+  $('#panel').innerHTML = `<div class="ptitle" style="margin-top:6px">Ile jest warte Twoje mieszkanie?</div>
+   <p>Wpisz adres budynku w wyszukiwarce na górze albo kliknij budynek na mapie. Potem podasz metraż i gotowe.</p>
+   <p class="note">Wycena liczy się w Twojej przeglądarce, nic nie zapisujemy.</p><button class="back" type="button" id="vcancel">← Anuluj</button>`;
+  $('#vcancel').onclick = () => { wantVal = false; listView(); };
+  mode = 'val'; sheet(mobile() ? 'half' : null); $('#q').focus();
+}
+
 function route() {
   const h = location.hash.slice(1);
   if (h.startsWith('b=')) { const b = FLATS.b.find(x => x[0] === h.slice(2)); if (b) { map.jumpTo({center: [b[2], b[1]], zoom: 16}); openId(b[0], true); } }
+  else if (h.startsWith('w=')) { const q = new URLSearchParams(h); const b = FLATS.b.find(x => x[0] === q.get('w'));
+    if (b) { map.jumpTo({center: [b[2], b[1]], zoom: 16}); const a = parseFloat(q.get('a')); a ? showValResult(b[0], {a, f: +(q.get('f') ?? -1), c: q.get('c') || ''}) : showValForm(b[0]); } }
   else if (h.startsWith('m=')) { const t = META.towns.find(t => t.slug === h.slice(2)); if (t) search(t.name); }
 }
 
@@ -476,6 +550,7 @@ Promise.all([fetch('/data/meta.json').then(r => r.json()), fetch('/data/flats.js
     syncKinds(); mode = 'list'; history.replaceState(null, '', location.pathname); redraw(); }));
   $('#selTime').addEventListener('change', e => { state.time = e.target.value; syncControls(); mode === 'card' && selId?.[0] === 'b' ? (redraw(), showFlat(selId)) : redraw(); });
   $('#selMkt').addEventListener('change', e => { state.mkt = e.target.value; syncControls(); mode === 'card' && selId?.[0] === 'b' ? (redraw(), showFlat(selId)) : redraw(); });
+  $('#vbtn').onclick = startVal;
   // filtry w panelu (telefon)
   const dlg = $('#fdlg'), cnt = () => { const n = features({kinds: state.kinds, time: $('#selTime2').value, mkt: $('#selMkt2').value}).features.length; $('#fgo').textContent = `Pokaż ${zl(n)} ${state.kinds.size === 1 && state.kinds.has('flat') ? 'budynków' : 'punktów na mapie'}`; };
   $('#fbtn').onclick = async () => { for (const k of kinds()) await loadKind(k); syncControls(); cnt(); dlg.showModal(); };
