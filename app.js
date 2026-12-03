@@ -151,7 +151,7 @@ function listView() {
   }
   if (!v.length) html += '<p class="hint">Przesuń lub oddal mapę, żeby zobaczyć sprzedaże.</p>';
   $('#panel').innerHTML = html +
-    `<p class="src">Ceny z Rejestru Cen Nieruchomości (GUGiK), czyli z aktów notarialnych, dane do ${fmtD(META.overall.last)}. Podkład mapy © OpenStreetMap, OpenFreeMap. Metrus nie publikuje danych osobowych. To analiza porównawcza, nie operat szacunkowy. <a href="/o-danych.html">Skąd są dane</a></p>`;
+    `<p class="src">Ceny z Rejestru Cen Nieruchomości (GUGiK), czyli z aktów notarialnych, dane do ${fmtD(META.overall.last)}. Podkład mapy © OpenStreetMap, OpenFreeMap. Metrus nie publikuje danych osobowych. To analiza porównawcza, nie operat szacunkowy. <a href="/o-danych.html">Skąd są dane</a><br>© 2026 metrus.pl · MARCIN SZTABA „ARTEMIS CREATIVE”, NIP 7792282910 · <a href="/regulamin.html">Regulamin</a> · <a href="/prywatnosc.html">Prywatność</a> · <a href="mailto:admin@metrus.pl">Kontakt</a></p>`;
   wireInstall(); $('#panel').querySelectorAll('.rec').forEach(x => x.onclick = () => openRecent(x.dataset.id));
   $('#panel').querySelectorAll('ul.bl li').forEach(li => {
     li.onclick = () => openId(li.dataset.id, true);

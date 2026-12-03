@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Metrus – za ile naprawdę sprzedają się mieszkania w Poznaniu i okolicach</title>
 <meta name="description" content="Ceny transakcyjne mieszkań, domów i działek w Poznaniu i powiecie poznańskim. Dane z aktów notarialnych na mapie: każdy budynek, każda sprzedaż.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -15,9 +14,9 @@
 <meta name="apple-mobile-web-app-title" content="Metrus">
 
 <meta name="theme-color" content="#16213E">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="/style.css?v=20261201201200">
+<link rel="stylesheet" href="/fonts/archivo.css">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="/style.css?v=20261203154042">
 <style>
 html,body{height:100%}
 body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
@@ -208,9 +207,9 @@ dialog h2{margin:0;font-size:20px}
 <label for="selTime2">Okres</label><select id="selTime2"><option value="12">Ostatnie 12 miesięcy</option><option value="24">Ostatnie 2 lata</option><option value="all">Od 2022</option></select>
 <label for="selMkt2">Rynek</label><select id="selMkt2"><option value="">Wszystkie rynki</option><option value="P">Od dewelopera</option><option value="W">Z drugiej ręki</option></select>
 <button class="go" id="fgo" type="button">Pokaż wyniki</button></dialog>
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="/wycena.js?v=20261201201200"></script>
-<script src="/app.js?v=20261201201200"></script>
+<script src="/vendor/maplibre-gl.js"></script>
+<script src="/wycena.js?v=20261203154042"></script>
+<script src="/app.js?v=20261203154042"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));</script>
 </body>
 </html>
