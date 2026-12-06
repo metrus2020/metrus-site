@@ -2,7 +2,7 @@
 // Pośrednik Pixigo w Polsce: część publicznych serwisów miast (Gdańsk, ZGKiKM Wrocław) odpowiada tylko na połączenia z Polski.
 // Serwer Pixigo (Niemcy) pobiera przez ten skrypt wyłącznie dane z listy hostów poniżej.
 // Dostęp: nagłówek X-Token; w repozytorium jest tylko jego skrót SHA-256.
-$HOSTY = ['geogdansk.pl', 'zgkikm.wroc.pl', 'iwms.zgkikm.wroc.pl', 'mapa.gdansk.gda.pl', 'bip.gdansk.pl'];
+$HOSTY = ['geogdansk.pl', 'zgkikm.wroc.pl', 'iwms.zgkikm.wroc.pl', 'mapa.gdansk.gda.pl', 'bip.gdansk.pl', 'api-rspo.men.gov.pl'];
 
 // skrót SHA-256 tokenu (sam token jest tylko na serwerze Pixigo, w /etc/metrus-proxy.token)
 const SKROT = 'f416eb2d0a0c6e7bb0d83f3a9ac59cb425c7e1d759708ffa005c273fabc06346';
