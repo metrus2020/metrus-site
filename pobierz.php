@@ -1,16 +1,13 @@
 <?php
 // Pośrednik Pixigo w Polsce: część publicznych serwisów miast (Gdańsk, ZGKiKM Wrocław) odpowiada tylko na połączenia z Polski.
 // Serwer Pixigo (Niemcy) pobiera przez ten skrypt wyłącznie dane z listy hostów poniżej.
-// Dostęp: nagłówek X-Token zgodny z plikiem proxy.token w katalogu kopie-pixigo (poza public_html, nie w repozytorium).
+// Dostęp: nagłówek X-Token; w repozytorium jest tylko jego skrót SHA-256.
 $HOSTY = ['geogdansk.pl', 'zgkikm.wroc.pl', 'iwms.zgkikm.wroc.pl', 'mapa.gdansk.gda.pl', 'bip.gdansk.pl'];
 
-$plik = null;
-foreach ([getenv('HOME'), '/home/fggpltqmoe', dirname($_SERVER['DOCUMENT_ROOT'] ?? '', 3)] as $h) {
-  if ($h && is_readable("$h/kopie-pixigo/proxy.token")) { $plik = "$h/kopie-pixigo/proxy.token"; break; }
-}
-$token = $plik ? trim(file_get_contents($plik)) : '';
+// skrót SHA-256 tokenu (sam token jest tylko na serwerze Pixigo, w /etc/metrus-proxy.token)
+const SKROT = 'f416eb2d0a0c6e7bb0d83f3a9ac59cb425c7e1d759708ffa005c273fabc06346';
 $podany = $_SERVER['HTTP_X_TOKEN'] ?? '';
-if (strlen($token) < 32 || !hash_equals($token, $podany)) { http_response_code(403); exit('brak dostępu'); }
+if (!hash_equals(SKROT, hash('sha256', $podany))) { http_response_code(403); exit('brak dostępu'); }
 
 $u = $_GET['u'] ?? '';
 $p = parse_url($u);
